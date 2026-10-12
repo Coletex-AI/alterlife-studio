@@ -23,7 +23,7 @@ export type Route =
   | { page: "flow" }
   | { page: "publication"; projectId?: string }
   /** Para aprovar; com `entityId`, só as pendências daquele item da Biblioteca (ex.: as imagens do Jonny). */
-  | { page: "inbox"; entityId?: string }
+  | { page: "inbox"; entityId?: string; requestId?: string; returnTo?: string }
   /** Personagens novos (G01): candidatos do Colab e do Gemini para aprovar; `?aba=` e `?candidato=` abrem a aba e o item. */
   | { page: "candidates"; tab?: CandidatesTab; candidateId?: string }
   | { page: "library" | "episode" | "voices" }
@@ -174,7 +174,15 @@ export function parseHash(hash: string): Route {
   }
   const inbox = /^#\/para-aprovar(?:\?(.*))?$/.exec(hash);
   if (inbox) {
-    const entityId = uuid(new URLSearchParams(inbox[1] ?? "").get("item"));
+    const params = new URLSearchParams(inbox[1] ?? "");
+    // A presença de um pedido inválido mantém o escopo vazio; nunca abre outras decisões.
+    const requestId = uuid(params.get("pedido")) ?? "";
+    if (params.has("pedido")) {
+      const origin = params.get("voltar") ?? "";
+      const allowed = origin === "#/influencers" || new RegExp(`^#/projeto/${UUID}/influencer(?:/${UUID})?(?:\\?aba=(?:geral|videos|ficha|posts|mais))?$`).test(origin);
+      return { page: "inbox", requestId, ...(allowed ? { returnTo: origin } : {}) };
+    }
+    const entityId = uuid(params.get("item"));
     return entityId ? { page: "inbox", entityId } : { page: "inbox" };
   }
   const candidates = /^#\/personagens-novos(?:\?(.*))?$/.exec(hash);
@@ -218,6 +226,8 @@ export const paths = {
   inbox: "#/para-aprovar",
   /** Para aprovar filtrado: só o que espera decisão de um item da Biblioteca. */
   inboxItem: (entityId: string) => `#/para-aprovar?item=${entityId}`,
+  /** Uma decisão de troca específica; títulos e personagens podem se repetir. */
+  inboxRequest: (requestId: string, returnTo = "#/influencers") => `#/para-aprovar?${new URLSearchParams({ pedido: requestId, voltar: returnTo })}`,
   /** Personagens novos: candidatos do Colab e do Gemini; aprovados viram item da Biblioteca, base para o Flow. */
   candidates: "#/personagens-novos",
   /** Um candidato: abre a aba da situação dele, a página em que está e a conferência. */

@@ -196,6 +196,10 @@ function InfluencerSheet(props: SharedProps & { entityId: string; tab?: Influenc
     confirm: mine.filter(r => r.state === "awaiting_confirmation" || r.state === "draft").length,
     problem: mine.filter(r => r.state === "failed" || (r.state === "ready" && r.review === "redo")).length,
   };
+  const returnTo = `${paths.influencer(projectId, entityId)}?aba=${active}`;
+  const firstReview = mine.find(r => r.state === "ready" && r.review === "candidate");
+  const firstConfirm = mine.find(r => r.state === "awaiting_confirmation");
+  const firstDraft = mine.find(r => r.state === "draft");
   const myPosts = posts?.filter(p => p.entity_id === entityId) ?? [];
   const fields = (profile?.shown ?? profile?.current)?.fields;
   const current = profile?.current;
@@ -216,9 +220,9 @@ function InfluencerSheet(props: SharedProps & { entityId: string; tab?: Influenc
   else if (profile?.needs_review) todo.push({ id: "ficha", text: "A Biblioteca mudou depois da ficha aprovada: grave uma revisão nova.",
     action: <Button size="sm" onClick={() => setActive("ficha")}>Revisar a ficha</Button> });
   if (pending.review) todo.push({ id: "conferir", text: `${pending.review} vídeo${pending.review === 1 ? "" : "s"} pronto${pending.review === 1 ? "" : "s"} para conferir.`,
-    action: <NavLink className="btn btn--primary btn--sm" to={paths.inbox}>Decidir em Para aprovar</NavLink> });
+    action: <NavLink className="btn btn--primary btn--sm" to={firstReview ? paths.inboxRequest(firstReview.id, returnTo) : paths.inbox}>Decidir em Para aprovar</NavLink> });
   if (pending.confirm) todo.push({ id: "confirmar", text: `${pending.confirm} pedido${pending.confirm === 1 ? "" : "s"} esperando a confirmação do envio.`,
-    action: <NavLink className="btn btn--sm" to={paths.inbox}>Confirmar em Para aprovar</NavLink> });
+    action: <NavLink className="btn btn--sm" to={firstConfirm ? paths.inboxRequest(firstConfirm.id, returnTo) : paths.influencerVideo({ projectId, entityId, motionId: firstDraft?.intent.motion_id })}>{firstConfirm ? "Confirmar em Para aprovar" : "Conferir o rascunho"}</NavLink> });
   if (pending.problem) todo.push({ id: "problema", text: `${pending.problem} vídeo${pending.problem === 1 ? "" : "s"} com problema.`,
     action: <Button size="sm" onClick={firstRow("videos-com-problema-lista")}>Ver problemas</Button> });
 
@@ -268,7 +272,7 @@ function InfluencerSheet(props: SharedProps & { entityId: string; tab?: Influenc
       </div>
 
       <div role="tabpanel" id="painel-videos" aria-labelledby="aba-videos" hidden={active !== "videos"} data-reveal="ficha:videos" className="inf-sheet__panel">
-        {hub && <VideoList motions={hub.motions} requests={mine} reload={props.reloadVideos} />}
+        {hub && <VideoList motions={hub.motions} requests={mine} reload={props.reloadVideos} returnTo={returnTo} />}
         {props.videoError}
       </div>
 

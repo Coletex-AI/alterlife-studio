@@ -47,19 +47,21 @@ function hourMinute(iso: string): string {
 }
 
 /** `entityId`: só as pendências de um item da Biblioteca (link “2 imagens esperando você” do cartão do item). */
-export function InboxPage({ entityId }: { entityId?: string } = {}) {
+export function InboxPage({ entityId, requestId, returnTo }: { entityId?: string; requestId?: string; returnTo?: string } = {}) {
   const resource = useResource(api.pendingDecisions, "pending-decisions");
   const notify = useToast();
   const confirm = useConfirm();
   // Voltando de uma ficha ou item aberto daqui, a lista volta como estava (busca, filtros, página, grupos abertos).
-  const [view, setView] = useState<InboxView>(() => returnView() ?? EMPTY_VIEW);
+  const [view, setView] = useState<InboxView>(() => requestId !== undefined ? EMPTY_VIEW : returnView() ?? EMPTY_VIEW);
   const returning = useRef(view.open.at(-1) ?? null);
   const [busy, setBusy] = useState<string | null>(null);
   const deciding = useRef(false);
   const list = useRef<HTMLDivElement>(null);
   const [failures, setFailures] = useState<Record<string, string>>({});
   const data = resource.data;
-  const scoped = entityId ? (data?.items.filter((item) => item.entity_id === entityId) ?? []) : (data?.items ?? []);
+  const scoped = requestId !== undefined
+    ? (data?.items.filter(item => item.source === "trocar_pessoa" && item.key.split(":")[1] === requestId) ?? [])
+    : entityId ? (data?.items.filter((item) => item.entity_id === entityId) ?? []) : (data?.items ?? []);
   const itemProject = scoped.find((item) => item.project_id)?.project_id;
   const titles = new Map(data?.items.map((item) => [item.key, item.title]));
   const filtered = filterItems(scoped, view);
@@ -202,6 +204,10 @@ export function InboxPage({ entityId }: { entityId?: string } = {}) {
     </header>
     {resource.error ? <Callout tone="error" title="Não foi possível ler a caixa." role="alert"><p>{errorMessage(resource.error)}</p></Callout> : null}
     {!data ? (resource.error ? null : <p role="status">Carregando…</p>) : <>
+      {requestId !== undefined && <Callout title={`Só as decisões deste pedido (${scoped.length})`} role="status">
+        <NavLink to={paths.inbox} className="btn btn--secondary btn--sm">Mostrar tudo o que espera decisão</NavLink>{" "}
+        <NavLink to={returnTo ?? paths.influencers} className="btn btn--ghost btn--sm">Voltar à origem</NavLink>
+      </Callout>}
       {entityId && (
         <Callout title={`Só as pendências de um item da Biblioteca (${scoped.length})`} role="status">
           <p data-testid="inbox-item-filter">
@@ -243,7 +249,11 @@ export function InboxPage({ entityId }: { entityId?: string } = {}) {
         </button>)}
       </div>
       <div ref={list} className="inbox-list">
-        {data.total === 0 ? (
+        {requestId !== undefined && scoped.length === 0 ? (
+          <EmptyState icon={CheckCheck} title={requestId ? "Este pedido não tem decisão pendente" : "Pedido não identificado"}>
+            {requestId ? "Ele pode já ter sido decidido ou mudado de etapa. Volte à origem para conferir sua situação." : "O endereço não identifica um pedido válido. Volte à origem para escolher o pedido novamente."}
+          </EmptyState>
+        ) : data.total === 0 ? (
           <EmptyState icon={CheckCheck} title="Nada esperando decisão">Nenhuma ficha, imagem, parada, vaga, troca, fila ou ficha do Laboratório pendente.</EmptyState>
         ) : groups.length === 0 ? (
           <EmptyState icon={Inbox} title="Nada com estes filtros" actions={<Button size="sm" onClick={() => setView(current => ({ ...EMPTY_VIEW, open: current.open }))}>Limpar filtros</Button>}>
