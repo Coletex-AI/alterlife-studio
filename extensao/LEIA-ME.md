@@ -3,10 +3,10 @@
 | Pasta | O que é |
 | --- | --- |
 | [`original/ELTON-FLOW-v1.5.3/`](original/ELTON-FLOW-v1.5.3/) | Cópia **intacta** da ELTON FLOW 1.5.3, de [Elton Machado](https://www.youtube.com/@eltonmachadoIA), como veio no pacote do usuário (`integracao-flow-1.5.3-para-claude.zip`). Os SHA-256 de cada arquivo estão em [`original/ELTON-FLOW-v1.5.3.sha256`](original/ELTON-FLOW-v1.5.3.sha256) e o `.gitattributes` guarda os bytes como estão. Não é a pasta "v2" do usuário (aquela é a versão 1.3.4). |
-| [`alterlife-flow/`](alterlife-flow/) | **AlterLife Flow 1.5.3-alterlife.48**: recuperação da imagem presa por F5, clique conferido, reinjeção após atualização e conversa por personagem. Revisão R04 abaixo, ainda sem aplicar. |
+| [`alterlife-flow/`](alterlife-flow/) | **AlterLife Flow 1.5.3-alterlife.51**: colheita só da resposta do pedido, dono da ficha preservado, clique recusado sem alvo (R04), sobre a .50 (um painel por navegador, vídeo com cópias de mesmo nome, duração arredondada do Flow). |
 | [`dramatika-tiktok/`](dramatika-tiktok/) | **Assistente TikTok Studio 0.1.1**: extensão MV3 separada, para **Chrome e Edge**, para inspecionar e preencher o envio. Coletex faz o clique final. Não altera nem substitui a AlterLife Flow. |
 
-## R04 — revisão da recuperação (.48, candidata)
+## .51 — R04: colheita, reinjeção, clique e navegador dono (INT18)
 
 - Colher depois de F5 exige o **prompt inteiro**, normalizado, na última `user-query`, e uma resposta posterior
   a ela. Prompt vazio, mesmo prefixo com final diferente, resposta anterior ou conversa alterada durante
@@ -19,9 +19,9 @@
 - Testes de recuperação incluem “gerando” e resposta textual → recarregar → colher sem reenviar; clique fora
   do alvo ou alvo ocultado; aviso Flow uma vez por problema e novo aviso após recuperação ou mudança do erro.
 - Verificado no DOM local e no Edge headless/mudo com rede interceptada; não no Gemini/Flow logado.
-  Ramo de revisão sem integração. O integrador atribui a próxima versão numérica antes de disponibilizar.
-- **Achado reservado à X03:** a divisão por sombra de `vistas.py` aceita três corpos como quatro vistas no
-  caso sintético da R04; o “perfil” vira chão (40×23). Não corrigido aqui por reserva explícita desse arquivo.
+- Na integração (INT18) o dono vale para a **conversa** do personagem (ficha e refações de vista da X03), não só
+  para a ficha. O falso aceite de três corpos como quatro vistas em `vistas.py` foi corrigido na origem: cada
+  parte da divisão pela sombra precisa de um corpo com metade da altura das figuras.
 
 ## .46–.48 — espera e recuperação da conversa
 

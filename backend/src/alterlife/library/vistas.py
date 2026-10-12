@@ -79,7 +79,8 @@ def _dividir_nos_vales(img: np.ndarray, colunas: list[tuple[int, int]], alvo: in
 
     A sombra no chão liga figuras vizinhas (folha do Maracujá, 12/10: achou 3). Só divide onde o que sobra na coluna
     é uma faixa fina junto ao chão (sombra). Figuras encostadas de verdade (``rfolha.jpg``, vestidos se tocando) não
-    são cortadas: continuam recusadas.
+    são cortadas: continuam recusadas. Cada parte precisa de um corpo (R04, 12/10: três corpos viravam quatro e o
+    “perfil” era só chão): sem isso, a divisão para e a folha é recusada.
     """
     m = _mascara(img)
     janela = max(3, m.shape[1] // 200)
@@ -102,6 +103,8 @@ def _dividir_nos_vales(img: np.ndarray, colunas: list[tuple[int, int]], alvo: in
             or sombra.min() < chao - SOMBRA_FAIXA_DO_CHAO * altura
         ):
             break
+        if not all(_tem_corpo(m[:, p:q], altura) for p, q in ((a, x), (x, b))):
+            break
         colunas[i : i + 1] = [(a, x), (x, b)]
     return colunas
 
@@ -109,6 +112,13 @@ def _dividir_nos_vales(img: np.ndarray, colunas: list[tuple[int, int]], alvo: in
 # Medido na folha do Maracujá: no vale, a sombra ocupa 11 px (1,6% da altura das figuras), a 12% do chão.
 SOMBRA_ALTURA_MAXIMA = 0.08
 SOMBRA_FAIXA_DO_CHAO = 0.2
+# Cada parte de uma divisão precisa de figura com pelo menos esta fração da altura das figuras da faixa.
+CORPO_ALTURA_MINIMA = 0.5
+
+
+def _tem_corpo(parte: np.ndarray, altura: int) -> bool:
+    linhas = np.nonzero(parte.any(axis=1))[0]
+    return len(linhas) > 0 and int(linhas.max() - linhas.min()) >= CORPO_ALTURA_MINIMA * altura
 
 
 def recortar_folha(dados: bytes) -> list[Recorte]:

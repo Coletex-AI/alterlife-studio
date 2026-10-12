@@ -1839,7 +1839,9 @@ mesma conversa giravam só ~20°. A folha 16:9, testada por Coletex, deu 3/4, pe
 proporção vale pelo **botão Proporção**: escrever "16:9" no texto não muda o formato. O Estúdio recorta a folha
 pelas faixas brancas entre as figuras; o candidato recebe a folha inteira e os recortes 3/4, perfil e costas.
 A margem horizontal de cada recorte termina, no máximo, no meio do vão até a figura vizinha; sombras ligadas
-têm vão zero, sem expandir a caixa para dentro da outra figura.
+têm vão zero, sem expandir a caixa para dentro da outra figura. Dividir no vale da sombra exige um corpo em cada
+lado, com pelo menos metade da altura das figuras: três corpos ligados pela sombra são recusados (achei 3), não
+viram quatro vistas com um “perfil” só de chão.
 Vistas avulsas (`views` com `tres-quartos`, `perfil`, `costas`) ficam como reserva. A folha sai no modelo pedido e, em seguida, a extensão faz
 **⋯ → Refazer com o Pro** na mesma resposta, depois de conferir a proporção no botão. O Pro não gera do zero no
 Gemini web, só refaz um resultado. Coletex comparou os dois: o Pro deu 3/4 com pose própria, perfil limpo e costas
@@ -1885,7 +1887,7 @@ atual terminar ou ser cancelada. O resultado é uma **nova ficha completa penden
 com apenas a vista escolhida trocada; outras imagens e prompts são copiados, não gerados. O original,
 suas decisões e os itens já aprovados na Biblioteca permanecem intactos; nenhuma aprovação é herdada.
 
-A extensão AlterLife Flow (**.45**, escuta ligada) faz uma imagem por vez no `gemini.google.com`.
+A extensão AlterLife Flow (**.51**, escuta ligada) faz uma imagem por vez no `gemini.google.com`.
 Guarda a URL `/u/N/app/<id>` na ficha; continua nela mesmo após reabrir o painel ou trocar a aba.
 Contexto novo só para outro personagem, conversa que falhou ou após **12 imagens**; então a frente
 recupera a identidade com “A imagem anexada é a frente deste personagem, só para manter a identidade; a pose

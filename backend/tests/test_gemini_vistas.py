@@ -123,6 +123,27 @@ def test_sombra_no_chao_nao_junta_figuras_da_folha(arquivo):
     assert [c.caixa[0] for c in crops] == sorted(c.caixa[0] for c in crops)
 
 
+def _folha_com_sombra(corpos: list[tuple[int, int]]) -> bytes:
+    """Caso sintético da R04 (12/10): corpos de y=20 a 170 sobre fundo branco, todos ligados pela sombra do chão."""
+    import cv2
+    import numpy as np
+
+    folha = np.full((180, 320, 3), 255, np.uint8)
+    folha[165:172, 15:305] = 170  # sombra: faixa fina junto ao chão
+    for x0, x1 in corpos:
+        folha[20:170, x0:x1] = 60
+    return cv2.imencode(".png", folha)[1].tobytes()
+
+
+def test_tres_corpos_ligados_pela_sombra_nao_viram_quatro_vistas():
+    # R04: a 3ª divisão caía no vão só de sombra e o “perfil” saía chão de 40×23.
+    with pytest.raises(ValueError, match=r"achei 3 figura\(s\)"):
+        vistas.recortar_folha(_folha_com_sombra([(20, 80), (120, 180), (220, 280)]))
+    crops = vistas.recortar_folha(_folha_com_sombra([(20, 70), (95, 145), (170, 220), (245, 295)]))
+    assert [c.vista for c in crops] == ["frente", "tres-quartos", "perfil", "costas"]
+    assert all(c.caixa[3] - c.caixa[1] >= 150 for c in crops)  # cada recorte tem um corpo inteiro
+
+
 def test_vista_igual_a_frente_e_giro_fraco_sao_recusados():
     front = real("referencia1.jpg")
     assert vistas.vista_repetida(front, real("gerado1.jpg"))[0] is True
