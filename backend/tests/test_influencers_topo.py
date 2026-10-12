@@ -222,7 +222,8 @@ def test_pedidos_globais_incluem_outros_projetos_e_todos_os_participantes(db, st
     foreign, foreign_entity, _, _, foreign_intent = context.__wrapped__(db, store, settings, tmp_path / "other")
     other = swaps.propose(db, store, settings, foreign, foreign_intent(), ACTOR, "human")
     with db.transaction() as conn:
-        conn.execute("UPDATE influencer_swaps SET created_at='2026-10-12T10:00:00Z',state='failed' WHERE id=?", (request["id"],))
+        # Data bem no futuro: o pedido é o mais novo seja qual for o relógio (a data fixa de 12/10 venceu).
+        conn.execute("UPDATE influencer_swaps SET created_at='2999-01-01T00:00:00Z',state='failed' WHERE id=?", (request["id"],))
     view = hub.hub(db, store)
     assert [r["id"] for r in view.requests] == [request["id"], other["id"]]
     assert view.requests[0]["state"] == "failed"
