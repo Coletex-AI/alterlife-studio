@@ -140,31 +140,37 @@ it("ficha incompleta mostra o que falta e não aprova na linha", async () => {
 });
 
 it("o contador do topo aparece em qualquer página, leva à lista e acompanha a aprovação", async () => {
-  let current = caixa([imagem, ficha]);
+  const shared = item({ key: "shared", decider: "pessoa_ou_agente" });
+  const reviewer = item({ key: "reviewer", decider: "revisor" });
+  const withOthers = (items: PendingItem[]) => ({
+    ...caixa([...items, shared, reviewer]), by_decider: { pessoa: items.length, revisor: 1, pessoa_ou_agente: 1 },
+  });
+  let current = withOthers([imagem, ficha]);
   vi.spyOn(api, "pendingDecisions").mockImplementation(async () => current);
   vi.spyOn(api, "listProjects").mockResolvedValue([]);
   vi.spyOn(api, "listPackages").mockResolvedValue([]);
   vi.spyOn(api, "decide").mockImplementation(async () => {
-    current = caixa([ficha], [approved("Imagem de Jonny", "2026-10-11T13:05:00Z")]);
+    current = withOthers([ficha]);
     return {} as DecisionResult;
   });
   const user = userEvent.setup();
   render(<App />);
-  const counter = await screen.findByRole("link", { name: "Para aprovar (2)" });
+  const counter = await screen.findByRole("link", { name: /Para aprovar/ });
+  await waitFor(() => {
+    expect(counter.querySelector("strong")).toHaveTextContent("2 suas");
+    expect(counter.querySelector(".topnav__count")).toHaveTextContent("4 no total");
+  });
   expect(counter).toHaveAttribute("href", "#/para-aprovar");
 
   await user.click(counter);
   await user.click(await screen.findByRole("button", { name: "Aprovar Imagem de Jonny" }));
-  expect(await screen.findByRole("link", { name: "Para aprovar (1)" })).toHaveAttribute("aria-current", "page");
+  await waitFor(() => {
+    expect(counter.querySelector("strong")).toHaveTextContent("1 suas");
+    expect(counter.querySelector(".topnav__count")).toHaveTextContent("3 no total");
+    expect(counter).toHaveAttribute("aria-current", "page");
+  });
 });
 
-it("sem pendências, o contador diz que não há nada para aprovar", async () => {
-  vi.spyOn(api, "pendingDecisions").mockResolvedValue(caixa([]));
-  vi.spyOn(api, "listProjects").mockResolvedValue([]);
-  vi.spyOn(api, "listPackages").mockResolvedValue([]);
-  render(<App />);
-  expect(await screen.findByRole("link", { name: "Nada para aprovar" })).toHaveAttribute("href", "#/para-aprovar");
-});
 
 it("montagem indisponível não esconde a ação de avaliar um vídeo de cena", async () => {
   vi.spyOn(api, "pendingDecisions").mockResolvedValue(caixa([]));

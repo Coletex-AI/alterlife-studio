@@ -5,7 +5,7 @@ import type { DecidedToday, PendingDecider, PendingItem } from "../../api/caixa"
 import { useConfirm, useToast } from "../../components/feedback";
 import { Button, Callout, EmptyState, Section, cx } from "../../components/ui";
 import { ImagePreview } from "../../components/ImageViewer";
-import { announcePendingTotal } from "../../lib/pendingCount";
+import { announcePendingCounts } from "../../lib/pendingCount";
 import { formatDateTime } from "../../lib/time";
 import { useResource } from "../../lib/useResource";
 import { NavLink, paths } from "../../navigation";
@@ -59,9 +59,9 @@ export function InboxPage() {
   const items = data?.items.filter((item) => filter === "todos" || item.decider === filter) ?? [];
   const titles = new Map(data?.items.map((item) => [item.key, item.title]));
 
-  // O contador do topo mostra o total que esta página acabou de ler (inclusive depois de aprovar na linha).
+  // O contador acompanha os dois números desta leitura, inclusive depois de aprovar na linha.
   useEffect(() => {
-    if (data) announcePendingTotal(data.total);
+    if (data) announcePendingCounts(data);
   }, [data]);
 
   async function decide(item: PendingItem, decision: "approved" | "rejected") {
