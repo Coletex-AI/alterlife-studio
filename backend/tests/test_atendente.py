@@ -123,6 +123,20 @@ def test_pedido_de_aparencia_envia_a_imagem_e_preserva_o_conceito(settings, db, 
     assert any(s.kind == "imagem" and s.ref_id == nova for s in atual.sources)
 
 
+def test_aparencia_fora_do_quadro_mantem_a_ficha_anterior_com_a_fonte(settings, db, store):
+    pid, eid, _ = approved_influencer(db, store)
+    close = reference(db, store, pid, eid, "close novo", (10, 120, 220))
+    pedir(db, eid, type="influencer_appearance", reference_id=close)
+    resposta = {**RESPOSTA, "body": "Não visível na imagem: corpo cortado no peito."}
+    assert rodar(novo(settings, db, store, Modelo(resposta)), db) == 1
+
+    atual = profiles.profile_view(db, store, eid).current
+    assert atual.fields.body == atendente.ANTERIOR + FIELDS["body"]  # fora do quadro não apaga o corpo descrito antes
+    assert atual.fields.face == RESPOSTA["face"]
+    assert f"visto na imagem {close}: face" in atual.note
+    assert "da ficha anterior (não visível nesta imagem): body" in atual.note
+
+
 def test_erro_do_modelo_deixa_aberto_e_espera_antes_de_tentar_de_novo(settings, db, store):
     _, eid = character(db, store)
     pedido = pedir(db, eid)

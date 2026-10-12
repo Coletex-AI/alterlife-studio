@@ -95,10 +95,15 @@ do escopo, tipos e validade autorizados pela pessoa. Sem delegação válida, pr
   e as imagens, proponha em rascunho e conclua com complete_agent_request (result_ref = "alvo:revisão").
   Pedidos não são aprovações. Siga a skill ficha-influencer-automatica; nunca aprove. Pedido entity_from_image
   (“Enviar imagem e preencher”): get_library_entity, get_reference_image da imagem pedida e
-  propose_library_entity_edit com images_viewed; result_ref = "item:revisão" que ela devolve.
+  propose_library_entity_edit com images_viewed; result_ref = "item:revisão" que ela devolve. Na ficha e no
+  cadastro pela imagem, cada atributo diz a fonte (imagem recebida, ficha anterior ou direção proposta); fora do
+  quadro, oculto ou ilegível não é ausente: escreva o limite, sem deduzir peça, cor ou marca.
   Pedido video_review: veja quadros densos (0,2 s), transcrição real e referências aprovadas via
   list_flow_results/get_flow_result_frame; propose_flow_result_review grava apontamentos com
-  request_id e recommendation="advisory"; result_ref = proposal_id. Nunca decide nem gera.
+  request_id e recommendation="advisory"; result_ref = proposal_id. Nunca decide nem gera. Fato antes de
+  interpretação: observation começa pelo rótulo local de falha (F-ID-DRIFT, F-STATE-DRIFT, F-ARTIFACT...; lista na
+  skill ficha-influencer-automatica) e segue "esperado → observado → alcance"; causa provável, emoção inferida e
+  dúvida sem defeito visto vão em limitations.
 - Tempos são inteiros em microssegundos (µs).
 - Para descrever o visual de um bloco (observed_visual), primeiro veja frames do bloco com get_frame e informe
   os ids em frames_viewed. Não descreva imagem que você não recebeu.
