@@ -15,6 +15,9 @@
 - Backend focado **72/72**; frontend **675/675 em 78 arquivos**, com `--maxWorkers=2 --testTimeout=15000`;
   conversa **11/11**, typecheck/build e ruff (`--select F`) aprovados. Rodada frontend padrão anterior:
   **674 passaram / 1 timeout de 5 s** em fala longa de `obra-autoral`, sem alterar esse teste.
+- Tentativa de suíte backend completa encerrada pelo limite do comando (**1.200 s**), depois do progresso de 60%;
+  sem resumo final, não considerada aprovada. Limpeza final do teste Gemini: **1/1**, mantendo a invariante
+  de não criar fila/candidato e retirando asserts de cópia de campos/prompts.
 - Edge headless/mudo, build real: **25 turnos / 14 rotas / 2 temas / 19 prints**; histórico restaurado e
   recarregado, Enter, cancelamento da ficha e link da troca exercitados; **0 erros JS, 0 áudio, 0 microfone**.
   “Antes” usa cópia imutável de `8141ecf`; não usa alterações de navegação em andamento no checkout principal.
