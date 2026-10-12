@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { api, errorMessage } from "../../api/client";
 import type { AgentRequest, VideoReview } from "../../api/agentRequests";
 import { Button, Callout } from "../../components/ui";
+import { ImagePreview } from "../../components/ImageViewer";
 import { formatDateTime, formatSeconds } from "../../lib/time";
 
 // Conservador: confiança declarada pelo modelo, não probabilidade calibrada.
@@ -59,11 +60,10 @@ export function VideoReviewPanel({ targetId, source = "scene" }: { targetId: str
           <ul>{visible.map((f, i) => <li key={`${f.frame_id}:${i}`}>
             <strong>{formatSeconds(f.time_us, 2)} s · {f.category}</strong> · confiança {Math.round(f.confidence * 100)}%<br />
             {f.observation}
-            {latest.current && <a href={`/api/video-reviews/${encodeURIComponent(targetId)}/frame?source=${source}&time_us=${f.time_us}&revision=${latest.result_revision}&sha256=${latest.result_sha256}`} target="_blank" rel="noreferrer">
-              <img style={{ display: "block", maxWidth: 160, maxHeight: 200 }} loading="lazy"
-                src={`/api/video-reviews/${encodeURIComponent(targetId)}/frame?source=${source}&time_us=${f.time_us}&revision=${latest.result_revision}&sha256=${latest.result_sha256}`}
-                alt={`Quadro em ${formatSeconds(f.time_us, 2)} s: ${f.observation}`} />
-            </a>}
+            {latest.current && <ImagePreview style={{ maxWidth: 160, maxHeight: 200 }}
+              src={`/api/video-reviews/${encodeURIComponent(targetId)}/frame?source=${source}&time_us=${f.time_us}&revision=${latest.result_revision}&sha256=${latest.result_sha256}`}
+              alt={`Quadro em ${formatSeconds(f.time_us, 2)} s: ${f.observation}`}
+              images={visible.map(frame => ({ src: `/api/video-reviews/${encodeURIComponent(targetId)}/frame?source=${source}&time_us=${frame.time_us}&revision=${latest.result_revision}&sha256=${latest.result_sha256}`, alt: `Quadro em ${formatSeconds(frame.time_us, 2)} s: ${frame.observation}`, caption: `${targetId.slice(0, 8)} · ${formatSeconds(frame.time_us, 2)} s · parecer do agente` }))} />}
             <details><summary>Proveniência do quadro</summary><code style={{ overflowWrap: "anywhere" }}>{f.frame_id}</code></details>
           </li>)}</ul>}
       {(latest.findings?.length ?? 0) > visible.length && <p className="muted">Só alta confiança (≥90%); {latest.findings!.length - visible.length} apontamento(s) abaixo do corte não exibido(s).</p>}

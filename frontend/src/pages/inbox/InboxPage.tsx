@@ -4,6 +4,7 @@ import { api, errorMessage, urls } from "../../api/client";
 import type { DecidedToday, PendingDecider, PendingItem } from "../../api/caixa";
 import { useConfirm, useToast } from "../../components/feedback";
 import { Button, Callout, EmptyState, Section, cx } from "../../components/ui";
+import { ImagePreview } from "../../components/ImageViewer";
 import { announcePendingTotal } from "../../lib/pendingCount";
 import { formatDateTime } from "../../lib/time";
 import { useResource } from "../../lib/useResource";
@@ -130,7 +131,7 @@ export function InboxPage() {
               return <tr key={item.key} data-testid="inbox-item" aria-busy={busy === item.key || undefined}>
                 <td>
                   <div className="inbox-what">
-                    {item.thumbnail_asset_id ? <img className="inbox-thumb" src={urls.asset(item.thumbnail_asset_id)} alt="" width={44} height={44} loading="lazy" /> : null}
+                    {item.thumbnail_asset_id ? <ImagePreview className="inbox-thumb" src={urls.asset(item.thumbnail_asset_id)} alt={item.title} caption={`${item.title} · imagem pendente · ${item.project_name ?? "Para aprovar"}`} width={44} height={44} /> : null}
                     <div>
                       <strong>{item.title}</strong>
                       {item.detail && <p className="inbox-detail">{item.detail}</p>}

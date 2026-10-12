@@ -3,6 +3,7 @@ import { ImageOff } from "lucide-react";
 import { urls } from "../../api/client";
 import type { ImageAsset, InfluencerProfileView, InfluencerViewKind, MotionRights } from "../../api/types";
 import { cx } from "../../components/ui";
+import { ImagePreview, type ViewerImage } from "../../components/ImageViewer";
 
 export const VIEW_LABELS: Record<InfluencerViewKind, string> = {
   frente: "Frente",
@@ -40,12 +41,12 @@ export function ProfileBadge({ view }: { view: InfluencerProfileView }) {
   return <span className={cx("ws-badge", shown.status === "approved" ? "ws-badge--ok" : "ws-badge--purple")}>{label}</span>;
 }
 
-export function LibraryImage({ asset, alt, className }: { asset: ImageAsset | null | undefined; alt: string; className?: string }) {
+export function LibraryImage({ asset, alt, className, images, caption }: { asset: ImageAsset | null | undefined; alt: string; className?: string; images?: ViewerImage[]; caption?: string }) {
   if (!asset || asset.availability !== "available")
     return (
       <span className={cx("influencer-image influencer-image--missing", className)}>
         <ImageOff aria-hidden="true" size={18} /> {asset ? "arquivo ausente" : "sem imagem"}
       </span>
     );
-  return <img className={cx("influencer-image", className)} src={urls.asset(asset.id)} alt={alt} loading="lazy" />;
+  return <ImagePreview className={cx("influencer-image", className)} src={urls.asset(asset.id)} alt={alt} caption={caption ?? `${alt} · Biblioteca`} images={images} />;
 }

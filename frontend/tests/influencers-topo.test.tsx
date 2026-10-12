@@ -91,7 +91,7 @@ beforeEach(() => {
 
 /** Galeria do passo 2: o clique abre a prévia; “Usar este vídeo” escolhe. */
 async function useMotion(user: UserEvent, title: RegExp) {
-  await user.click(await screen.findByRole("button", { name: title }));
+  await user.click(await screen.findByRole("button", { name: new RegExp(`^Prévia de ${title.source}`) }));
   await user.click(within(screen.getByTestId("ref-preview")).getByTestId("ref-use"));
 }
 
@@ -126,10 +126,10 @@ describe("Novo vídeo em 3 passos", () => {
     renderApp(<NewInfluencerVideo />);
     const user = userEvent.setup();
     const who = await screen.findByTestId("video-who");
-    expect(within(who).getByRole("button", { name: /Nilo/ })).toBeDisabled();
+    expect(within(who).getByRole("button", { name: /^Nilo/ })).toBeDisabled();
     expect(within(who).getByRole("link", { name: "Completar a ficha de Nilo" })).toBeInTheDocument();
     expect(screen.getByTestId("video-next-1")).toBeDisabled();
-    await user.click(within(who).getByRole("button", { name: /Jonny/ }));
+    await user.click(within(who).getByRole("button", { name: /^Jonny/ }));
     await user.click(screen.getByTestId("video-next-1"));
     await useMotion(user, /Dança dos ombros/);
     await user.click(screen.getByTestId("video-next-2"));
@@ -193,10 +193,10 @@ describe("Novo vídeo em 3 passos", () => {
     expect(within(grid).getAllByRole("listitem")).toHaveLength(1);
     await user.selectOptions(screen.getByTestId("ref-filter-people"), "");
     await user.selectOptions(screen.getByTestId("ref-filter-format"), "16:9");
-    expect(within(grid).getByRole("button", { name: /Corrida/ })).toBeInTheDocument();
+    expect(within(grid).getByRole("button", { name: "Prévia de Corrida" })).toBeInTheDocument();
     expect(within(grid).getAllByRole("listitem")).toHaveLength(1);
     await user.selectOptions(screen.getByTestId("ref-filter-format"), "");
-    await user.click(within(grid).getByRole("button", { name: /Troca de look/ }));
+    await user.click(within(grid).getByRole("button", { name: "Prévia de Troca de look" }));
     const preview = screen.getByTestId("ref-preview");
     expect(preview).toHaveTextContent("Duração 15,0 s");
     expect(preview).toHaveTextContent("Formato 9:16 (360×640)");
@@ -207,7 +207,7 @@ describe("Novo vídeo em 3 passos", () => {
     expect(recipe).toHaveTextContent("Vista de cima: @Imagem1 deitado");
     await user.click(within(preview).getByTestId("ref-use"));
     expect(screen.queryByTestId("ref-preview")).not.toBeInTheDocument();
-    expect(within(grid).getByRole("button", { name: /Troca de look/ }).closest("li")).toHaveClass("is-chosen");
+    expect(within(grid).getByRole("button", { name: "Prévia de Troca de look" }).closest("li")).toHaveClass("is-chosen");
     expect(screen.getByTestId("video-next-2")).toBeEnabled();
   });
 

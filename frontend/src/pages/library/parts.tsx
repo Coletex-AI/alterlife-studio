@@ -6,6 +6,7 @@ import type { EntityKind, EntityView, PilotExampleView, ReferenceView, VariantVi
 import { useConfirm, useToast } from "../../components/feedback";
 import { ReviewCard, StatusBadge } from "../../components/ReviewStatus";
 import { Button, Callout, cx } from "../../components/ui";
+import { ImagePreview } from "../../components/ImageViewer";
 import { useReportDirty, type MarkDirty } from "../../lib/dirty";
 import { formatSeconds } from "../../lib/time";
 import { appearanceName, KIND_TEXT, pad, scenesOf } from "./model";
@@ -34,7 +35,7 @@ export function PilotExample({ example }: { example: PilotExampleView }) {
         {example.frames.map((frame) => (
           <figure key={frame.time_us} className="pilot-example__frame">
             {frame.asset_id && frame.availability === "available" ? (
-              <img src={urls.asset(frame.asset_id)} alt={`${frame.label}: frame do vídeo de referência em ${formatSeconds(frame.time_us, 0)} s`} />
+              <ImagePreview src={urls.asset(frame.asset_id)} alt={`${frame.label}: frame do vídeo de referência em ${formatSeconds(frame.time_us, 0)} s`} images={example.frames.filter(f => f.asset_id && f.availability === "available").map(f => ({ src: urls.asset(f.asset_id!), alt: f.label, caption: `${f.label} · ${formatSeconds(f.time_us, 0)} s · referência original` }))} />
             ) : (
               <span className="pilot-example__missing" role="img" aria-label={`${frame.label}: frame ausente`}>
                 <ImageOff aria-hidden="true" size={22} strokeWidth={1.75} />
@@ -228,7 +229,7 @@ export function ReferenceCard({ entity, reference, onChanged }: { entity: Entity
     <li id={`library-image-${reference.id}`} tabIndex={-1} className={cx("reference", `reference--${reference.review.state}`)}>
       <div className="reference__image">
         {available ? (
-          <img src={urls.asset(reference.asset.id)} alt={reference.caption || `Referência de ${entity.name}`} loading="lazy" />
+          <ImagePreview src={urls.asset(reference.asset.id)} alt={reference.caption || `Referência de ${entity.name}`} images={entity.references.filter(r => r.asset.availability === "available" && r.variant_id === reference.variant_id).map(r => ({ src: urls.asset(r.asset.id), alt: r.caption || `Referência de ${entity.name}`, caption: `${entity.name} · ${r.caption || "referência"} · Biblioteca` }))} />
         ) : (
           <span className="frames__missing">arquivo ausente</span>
         )}

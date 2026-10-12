@@ -5,6 +5,7 @@ import { useState } from "react";
 import { api, errorMessage, urls } from "../../api/client";
 import type { HubCharacter, HubInfluencer, InfluencerHub, MotionView } from "../../api/types";
 import { Button, Callout, EmptyState, Section, cx } from "../../components/ui";
+import { ImagePreview } from "../../components/ImageViewer";
 import { formatSeconds } from "../../lib/time";
 import { useResource } from "../../lib/useResource";
 import { NavLink, paths } from "../../navigation";
@@ -16,7 +17,7 @@ function InfluencerCard({ item }: { item: HubInfluencer }) {
   return (
     <li className={cx("entity-card", item.ready ? "entity-card--approved" : "entity-card--draft")} data-testid="hub-influencer" data-name={item.entity_name}>
       <span className="entity-card__image">
-        <LibraryImage asset={item.master} alt={`Imagem principal de ${item.entity_name}`} />
+        <LibraryImage asset={item.master} alt={`Imagem principal de ${item.entity_name}`} caption={`${item.entity_name} · principal · Biblioteca`} />
       </span>
       <div className="entity-card__body">
         <h3 className="entity-card__name">{item.entity_name}</h3>
@@ -57,7 +58,7 @@ function MotionCard({ motion, project }: { motion: MotionView; project: string }
     <li className={cx("influencer-motion", !motion.compat.usable && "is-blocked")} data-testid="hub-motion">
       <div className="influencer-motion__row">
         {motion.derived ? (
-          <img className="influencer-motion__thumb" src={urls.motionFile(motion.id, "miniatura", motion.derived.revision)} alt="" />
+          <ImagePreview className="influencer-motion__thumb" src={urls.motionFile(motion.id, "miniatura", motion.derived.revision)} alt={`Capa de ${motion.title}`} caption={`${motion.title} · capa · ${motion.origin}`} />
         ) : (
           <span className="influencer-motion__thumb influencer-image--missing">sem trecho</span>
         )}
@@ -82,7 +83,7 @@ function CharacterRow({ item }: { item: HubCharacter }) {
   return (
     <li className="inf-character" data-testid="hub-character">
       <span className="inf-character__image">
-        <LibraryImage asset={item.image} alt={`Imagem de ${item.name}`} />
+        <LibraryImage asset={item.image} alt={`Imagem de ${item.name}`} caption={`${item.name} · referência · Biblioteca`} />
       </span>
       <span className="inf-character__text">
         <strong>{item.name}</strong>

@@ -11,6 +11,7 @@ import { api, errorMessage, urls } from "../../api/client";
 import type { AssetExportView, EntityView, ImageResult, InfluencerFields, InfluencerProfileView, ReferenceView } from "../../api/types";
 import { useToast } from "../../components/feedback";
 import { Button, Callout, Stepper, cx } from "../../components/ui";
+import { ImagePreview, type ViewerImage } from "../../components/ImageViewer";
 import { useResource } from "../../lib/useResource";
 import { NavLink, paths, useNavigation } from "../../navigation";
 import { AgentProfileRequest } from "./AgentProfileRequest";
@@ -88,10 +89,10 @@ function ConceptFields({ fields, set }: { fields: InfluencerFields; set: (patch:
   );
 } // prettier-ignore
 
-function RefCard({ reference, label, children }: { reference: ReferenceView; label: string; children?: ReactNode }) {
+function RefCard({ reference, label, images, children }: { reference: ReferenceView; label: string; images: ViewerImage[]; children?: ReactNode }) {
   return (
     <figure className={cx("inf-ref", approved(reference) && "is-approved")} data-testid="inf-ref" data-state={reference.review.state}>
-      <img src={urls.asset(reference.asset.id)} alt={label} />
+      <ImagePreview src={urls.asset(reference.asset.id)} alt={label} images={images} />
       <figcaption>
         <span className={cx("ws-badge", approved(reference) ? "ws-badge--ok" : reference.review.state === "rejected" ? "ws-badge--danger" : "ws-badge--warn")}>
           {approved(reference) ? "aprovada" : reference.review.state === "rejected" ? "recusada" : "a conferir"}
@@ -281,6 +282,7 @@ export function CreateInfluencer({ projectId, entityId }: { projectId?: string; 
   const master = mainRefs.find((r) => r.id === chosen && approved(r)) ?? mainRefs.find(approved) ?? null;
   const sheets = newest(entity.references.filter((r) => sheetRefs.has(r.id)));
   const sheet = sheets.find((r) => r.review.state !== "rejected") ?? null;
+  const referenceImages = entity.references.filter(r => !r.variant_id && r.asset.availability === "available").map(r => ({ src: urls.asset(r.asset.id), alt: `Imagem de ${entity.name}: ${r.caption || "referência"}`, caption: `${entity.name} · ${r.caption || "referência"} · Biblioteca` }));
   const open = (pick: (x: AssetExportView) => boolean) =>
     exports.data!.find((x) => pick(x) && !x.superseded_by && !withResult.has(x.id) && x.items.every((i) => !i.stale_reason)) ?? null;
   const mainPack = open(isMain);
@@ -338,8 +340,8 @@ export function CreateInfluencer({ projectId, entityId }: { projectId?: string; 
         <section className="guided-step" data-testid="step-done">
           <h2 className="guided-step__title"><Check aria-hidden="true" size={18} /> {entity.name} está pronto para vídeos</h2>
           <div className="inf-compare">
-            {master && <RefCard reference={master} label={`Imagem de ${entity.name}`} />}
-            {sheet && <RefCard reference={sheet} label={`Ficha de 3 painéis de ${entity.name}`} />}
+            {master && <RefCard reference={master} label={`Imagem de ${entity.name}`} images={referenceImages} />}
+            {sheet && <RefCard reference={sheet} label={`Ficha de 3 painéis de ${entity.name}`} images={referenceImages} />}
           </div>
           <div className="button-row">
             <NavLink to={paths.influencerVideo({ projectId, entityId: entity.id })} className="btn btn--primary" data-testid="done-new-video">
@@ -357,7 +359,7 @@ export function CreateInfluencer({ projectId, entityId }: { projectId?: string; 
           {mainRefs.length > 0 && (
             <div className="inf-refs">
               {mainRefs.map((r) => (
-                <RefCard key={r.id} reference={r} label={`Imagem de ${entity.name}`}>
+                <RefCard key={r.id} reference={r} label={`Imagem de ${entity.name}`} images={referenceImages}>
                   {!approved(r) && r.review.state !== "rejected" && (
                     <span className="button-row">
                       <Button size="sm" variant="primary" icon={Check} disabled={busy} data-testid="image-approve"
@@ -424,8 +426,8 @@ export function CreateInfluencer({ projectId, entityId }: { projectId?: string; 
             O texto do pedido é fixo; a imagem aprovada vai anexada.
           </p>
           <div className="inf-refs">
-            {master && <RefCard reference={master} label={`Imagem aprovada de ${entity.name}`} />}
-            {sheets.map((r) => <RefCard key={r.id} reference={r} label={`Ficha de 3 painéis de ${entity.name}`} />)}
+            {master && <RefCard reference={master} label={`Imagem aprovada de ${entity.name}`} images={referenceImages} />}
+            {sheets.map((r) => <RefCard key={r.id} reference={r} label={`Ficha de 3 painéis de ${entity.name}`} images={referenceImages} />)}
           </div>
           {sheetPack ? (
             <FlowPack projectId={projectId!} pack={sheetPack} busy={busy} onImport={importTo(sheetPack, "Ficha")} />
@@ -449,8 +451,8 @@ export function CreateInfluencer({ projectId, entityId }: { projectId?: string; 
           <h2 className="guided-step__title">4. {STEPS[3]}</h2>
           <p className="guided-step__lead">Confira lado a lado. Descreva a pessoa como ela é na ficha: é o que se confere em cada vídeo depois.</p>
           <div className="inf-compare">
-            {master && <RefCard reference={master} label={`Imagem aprovada de ${entity.name}`} />}
-            {sheet && <RefCard reference={sheet} label={`Ficha de 3 painéis de ${entity.name}`} />}
+            {master && <RefCard reference={master} label={`Imagem aprovada de ${entity.name}`} images={referenceImages} />}
+            {sheet && <RefCard reference={sheet} label={`Ficha de 3 painéis de ${entity.name}`} images={referenceImages} />}
           </div>
           <fieldset className="influencer-checks" data-testid="review-checks">
             <legend className="field__label">Conferência humana</legend>

@@ -8,6 +8,7 @@ import { useToast } from "../../components/feedback";
 import { ProjectCrumbs, ProjectNav } from "../../components/ProjectNav";
 import { approvedBy, StatusBadge } from "../../components/ReviewStatus";
 import { Button, Callout, cx } from "../../components/ui";
+import { ImagePreview } from "../../components/ImageViewer";
 import { useDirtySet } from "../../lib/dirty";
 import { ENTITY_KIND_ORDER, ENTITY_KINDS } from "../../lib/labels";
 import { useResource } from "../../lib/useResource";
@@ -333,7 +334,7 @@ function EntityCard({ entity, projectId, hasScenes, voice, voices, onVoiceChange
     <li className={cx("entity-card", `entity-card--${entity.review.state}`)} data-testid={`entity-card-${entity.name}`}>
       <div className="entity-card__image">
         {cover ? (
-          <img src={urls.asset(cover)} alt="" loading="lazy" />
+          <ImagePreview src={urls.asset(cover)} alt={`Imagem principal de ${entity.name}`} images={entity.references.filter(r => r.asset.availability === "available").map(r => ({ src: urls.asset(r.asset.id), alt: r.caption || entity.name, caption: `${entity.name} · ${r.caption || "referência"} · Biblioteca` }))} />
         ) : (
           <span className="entity-card__noimage">
             <ImageOff aria-hidden="true" size={22} strokeWidth={1.75} />

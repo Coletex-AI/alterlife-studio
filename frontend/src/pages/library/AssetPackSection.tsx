@@ -8,6 +8,7 @@ import type { AssetExportView, AssetImportResult, AssetPromptItem } from "../../
 import { useToast } from "../../components/feedback";
 import { RequirementsFields, toRequirements, type RequirementsDraft } from "../../components/ResultStages";
 import { Button, Callout, cx } from "../../components/ui";
+import { ImagePreview } from "../../components/ImageViewer";
 import { formatDateTime } from "../../lib/time";
 import { useResource } from "../../lib/useResource";
 import { NavLink, paths } from "../../navigation";
@@ -182,7 +183,7 @@ export function AssetPackSection({ projectId, version, onImported }: { projectId
               <ul className="asset-item__support">
                 {item.support.map((s) => (
                   <li key={s.reference_id}>
-                    <img src={urls.asset(s.asset_id)} alt={`Apoio: ${s.entity_name}`} loading="lazy" />
+                    <ImagePreview src={urls.asset(s.asset_id)} alt={`Apoio: ${s.entity_name}`} images={item.support.map(ref => ({ src: urls.asset(ref.asset_id), alt: `Apoio: ${ref.entity_name}`, caption: `${ref.entity_name} · ${ref.role_label} · pacote da Biblioteca` }))} />
                     <span className="small">{s.role_label}</span>
                   </li>
                 ))}

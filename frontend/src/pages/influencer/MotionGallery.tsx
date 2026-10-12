@@ -8,6 +8,7 @@ import { api, errorMessage, urls } from "../../api/client";
 import type { MotionKind, MotionRecipe, MotionView, PexelsVideo } from "../../api/types";
 import { useToast } from "../../components/feedback";
 import { Button, Callout, EmptyState, IconButton, cx } from "../../components/ui";
+import { ImagePreview } from "../../components/ImageViewer";
 import { formatSeconds } from "../../lib/time";
 import { useResource } from "../../lib/useResource";
 import { MotionUsable } from "./MotionBank";
@@ -73,13 +74,13 @@ function HoverTile({ image, video, children, chosen, onOpen, label }: {
   const [hover, setHover] = useState(false);
   return (
     <li className={cx("ref-tile", chosen && "is-chosen")}>
+      <span className="ref-tile__media" onMouseEnter={() => setHover(true)} onMouseLeave={() => setHover(false)}>
+        {image ? <ImagePreview src={image} alt={`Capa: ${label}`} caption={`${label} · capa · galeria de vídeos`} /> : <span className="influencer-image--missing">sem capa</span>}
+        {hover && video && <video src={video} muted autoPlay loop playsInline aria-hidden="true" data-testid="ref-hover-video" style={{ pointerEvents: "none" }} />}
+        {chosen && <span className="ref-tile__chosen"><Check aria-hidden="true" size={14} /> escolhido</span>}
+      </span>
       <button type="button" className="ref-tile__main" onClick={onOpen} aria-label={label}
         onMouseEnter={() => setHover(true)} onMouseLeave={() => setHover(false)} onFocus={() => setHover(true)} onBlur={() => setHover(false)}>
-        <span className="ref-tile__media">
-          {image ? <img src={image} alt="" loading="lazy" /> : <span className="influencer-image--missing">sem capa</span>}
-          {hover && video && <video src={video} muted autoPlay loop playsInline aria-hidden="true" data-testid="ref-hover-video" />}
-          {chosen && <span className="ref-tile__chosen"><Check aria-hidden="true" size={14} /> escolhido</span>}
-        </span>
         <span className="ref-tile__text">{children}</span>
       </button>
     </li>
@@ -310,7 +311,7 @@ export function PexelsSearchPanel({ projectId, onImported }: { projectId: string
       {open && (
         <PreviewDialog title={open.title} onClose={() => setOpen(null)} testId="pexels-preview">
           <div className="ref-dialog__body">
-            {open.preview_url ? <video className="ref-dialog__video" src={open.preview_url} poster={open.image} controls playsInline preload="metadata" /> : <img className="ref-dialog__video" src={open.image} alt="" />}
+            {open.preview_url ? <video className="ref-dialog__video" src={open.preview_url} poster={open.image} controls playsInline preload="metadata" /> : <ImagePreview className="ref-dialog__video" src={open.image} alt={open.title} caption={`${open.title} · capa · Pexels`} />}
             <div className="ref-dialog__info">
               <p className="ref-facts"><span>Duração <strong>{open.duration_s} s</strong></span><span>Formato <strong>{open.width}×{open.height}</strong></span></p>
               <p className="ws-meta-note">Pexels · {open.author} · licença Pexels (uso gratuito). <a href={open.page_url} target="_blank" rel="noreferrer">Ver no Pexels</a></p>

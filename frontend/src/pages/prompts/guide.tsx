@@ -9,6 +9,7 @@ import type { BlockPromptEntry, BlockView, CastMember, FlowCapability, PromptFie
 import { useToast } from "../../components/feedback";
 import { StatusBadge } from "../../components/ReviewStatus";
 import { Button, cx } from "../../components/ui";
+import { ImagePreview } from "../../components/ImageViewer";
 import { PROMPT_FIELD_LABELS } from "../../lib/labels";
 import { formatRange, formatSeconds } from "../../lib/time";
 import { useResource } from "../../lib/useResource";
@@ -367,9 +368,8 @@ export function SceneSummary({
                 <ul className="cast-card__refs">
                   {member.references.map((ref) => (
                     <li key={ref.id} className={cx("ref-tile", ref.state !== "approved" && "is-pending")} data-testid="ref-tile">
-                      <a href={urls.asset(ref.asset_id)} target="_blank" rel="noreferrer" className="ref-tile__image" title="Abrir a imagem em tamanho real">
-                        <img src={urls.asset(ref.asset_id)} alt={ref.caption || `Referência de ${member.name}`} loading="lazy" />
-                      </a>
+                      <ImagePreview src={urls.asset(ref.asset_id)} alt={ref.caption || `Referência de ${member.name}`} className="ref-tile__image"
+                        images={member.references.map(r => ({ src: urls.asset(r.asset_id), alt: r.caption || `Referência de ${member.name}`, caption: `${member.name} · ${r.caption || "referência"} · Biblioteca` }))} />
                       <p className="ref-tile__caption" title={ref.caption}>
                         {ref.caption || "Sem legenda."}
                       </p>

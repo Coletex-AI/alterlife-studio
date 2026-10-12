@@ -4,6 +4,7 @@ import { api, errorMessage } from "../../api/client";
 import type { InfluencerPostView, InfluencerSummary, MotionView } from "../../api/types";
 import { usd, type SwapConfig, type SwapIntent, type SwapPerson, type SwapRequest } from "../../api/swaps";
 import { Button, Callout, EmptyState, Section } from "../../components/ui";
+import { ImagePreview } from "../../components/ImageViewer";
 import { DIRECTOR_LABELS } from "../../lib/labels";
 import { NavLink, paths } from "../../navigation";
 import { useResource } from "../../lib/useResource";
@@ -47,8 +48,8 @@ function ResultCard({ request: r, act, busy, redo }: {
     {r.state === "ready" && <>
       <div className="influencer-compare">
         <div><h4>Identidade · imagens aprovadas da ficha</h4>{r.people.map((p, i) => <div key={i}><p>{p.name} · ficha rev. {p.revision} · trocar: {p.replace}</p>
-          <div className="swap-images">{p.images.map(image => <img key={image.asset_id} src={image.url} alt={`Referência aprovada de ${p.name}`} />)}</div></div>)}</div>
-        <div><h4>Resultado · folha de 1 quadro/s</h4><img className="swap-sheet" src={r.sheet_url!} alt="Folha do resultado, 1 quadro por segundo" />
+          <div className="swap-images">{p.images.map(image => <ImagePreview key={image.asset_id} src={image.url} alt={`Referência aprovada de ${p.name}`} images={p.images.map((im, n) => ({ src: im.url, alt: `Referência aprovada de ${p.name}`, caption: `${p.name} · referência ${n + 1} · ficha rev. ${p.revision}` }))} />)}</div></div>)}</div>
+        <div><h4>Resultado · folha de 1 quadro/s</h4><ImagePreview className="swap-sheet" src={r.sheet_url!} alt="Folha do resultado, 1 quadro por segundo" caption={`Post ${r.post_id} · folha do resultado · ${r.engine}`} />
           <video src={r.video_url!} controls preload="metadata" /><a href={r.video_url!} download>Baixar vídeo candidato do post</a></div>
       </div>
       <p>Confira rosto, cabelo, corpo, roupa e traço-marca em todos os quadros. O simulado é uma sobreposição, não uma troca de identidade.</p>

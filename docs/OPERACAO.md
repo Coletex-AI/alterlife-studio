@@ -1848,3 +1848,19 @@ aparente, tom, idioma, etiquetas, amostra (player; nada toca sozinho), motor e o
   pelo MCP (`propose_character_voice`) e a pessoa aceita ou recusa no mesmo cartão. As falas do roteiro autoral
   ficam com a voz do personagem (`GET /api/projects/{id}/voice-lines`), e a Cena tem “Gerar esta fala” por fala.
   A geração das falas de um episódio inteiro ainda não existe.
+
+## 15. Ver imagens dentro do Estúdio (U07)
+
+Clique numa imagem de Personagens novos, Influencers, Biblioteca, capa da galeria de vídeos, quadros do
+Laboratório ou Para aprovar para ampliá-la sobre a tela escurecida. Os links de referência em Prompts,
+identidade do episódio e quadros do parecer do agente usam o mesmo visualizador.
+
+- Setas na tela ou **← / →** percorrem o grupo daquela imagem (vistas do candidato, referências da aparência,
+  quadros ou folhas de contato); ao chegar ao fim, volta ao início. Trocar de imagem restaura zoom e posição.
+- Roda do mouse amplia/reduz (1×–8×); duplo clique alterna entre 1× e 2×. Com zoom, arraste para mover.
+  **Restaurar** volta ao enquadramento inicial.
+- A legenda identifica nome, vista/quadro e origem. **Esc**, o botão de fechar ou clique no fundo fecham.
+  O foco fica preso no visualizador e retorna à imagem que o abriu.
+- **Abrir em nova aba** continua disponível apenas como opção explícita dentro do visualizador.
+- Vídeos mantêm os players embutidos. Na galeria, a capa amplia a imagem; o nome/detalhes abrem a prévia
+  de vídeo existente.

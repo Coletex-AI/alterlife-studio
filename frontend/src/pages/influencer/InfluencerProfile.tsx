@@ -4,7 +4,7 @@
 // aprovar exige as fontes iguais e aprovadas e os campos essenciais. Nada é gerado nem enviado.
 import { ArrowLeft, ExternalLink, TriangleAlert, UserRoundCheck } from "lucide-react";
 import { useCallback, useEffect, useId, useState, type FormEvent } from "react";
-import { api, ApiError, errorMessage } from "../../api/client";
+import { api, ApiError, errorMessage, urls } from "../../api/client";
 import type {
   InfluencerFields,
   InfluencerLook,
@@ -166,6 +166,13 @@ export function InfluencerProfile({ projectId, entityId }: { projectId: string; 
   const approvalReason = busy ? "Aguarde a operação em andamento." : dirty ? "Grave as alterações antes de aprovar a ficha." : view.approval_blockers.join(" ");
   const refs = options.references.filter((r) => (r.variant_id ?? null) === (look.variant_id ?? null));
   const byId = new Map(options.references.map((r) => [r.id, r]));
+  const referenceImages = refs.filter(r => r.asset.availability === "available").map(r => ({ src: urls.asset(r.asset.id), alt: r.caption || `Imagem de ${view.entity_name}`, caption: `${view.entity_name} · ${r.caption || "referência"} · Biblioteca` }));
+  const shownImages = shown ? [shown.look.master_reference_id, ...shown.look.views.map(v => v.reference_id)].flatMap((refId, index) => {
+    const ref = refId ? byId.get(refId) : null;
+    if (!ref || ref.asset.availability !== "available") return [];
+    const label = index === 0 ? "Imagem-mestra" : VIEW_LABELS[shown.look.views[index - 1]!.view];
+    return [{ src: urls.asset(ref.asset.id), alt: label, caption: `${view.entity_name} · ${label} · ficha rev. ${shown.revision}` }];
+  }) : [];
   const pickView = (ref: InfluencerReferenceOption, kind: InfluencerViewKind | "") => {
     const rest = look.views.filter((v) => v.reference_id !== ref.id);
     setLook({ ...look, views: kind ? [...rest, { reference_id: ref.id, view: kind }] : rest });
@@ -299,7 +306,7 @@ export function InfluencerProfile({ projectId, entityId }: { projectId: string; 
             <ul className="influencer-refs" data-testid="influencer-look-refs">
               {refs.map((r) => (
                 <li key={r.id} className={cx("influencer-ref", look.master_reference_id === r.id && "is-master")}>
-                  <LibraryImage asset={r.asset} alt={r.caption || "Imagem do personagem"} />
+                  <LibraryImage asset={r.asset} alt={r.caption || "Imagem do personagem"} images={referenceImages} />
                   <span className="influencer-ref__caption">{r.caption || "sem legenda"}</span>
                   <span className={cx("ws-badge", r.state === "approved" ? "ws-badge--ok" : "ws-badge--warn")}>{r.state_label}</span>
                   <label className="influencer-ref__choice">
@@ -394,7 +401,7 @@ export function InfluencerProfile({ projectId, entityId }: { projectId: string; 
               ...shown.look.views.map((v) => ({ id: v.reference_id, label: VIEW_LABELS[v.view] })),
             ].map((item) => (
               <li key={`${item.label}-${item.id}`} className="influencer-ref">
-                <LibraryImage asset={byId.get(item.id)?.asset} alt={item.label} />
+                <LibraryImage asset={byId.get(item.id)?.asset} alt={item.label} images={shownImages} />
                 <span className="influencer-ref__caption">{item.label}</span>
               </li>
             ))}
