@@ -91,7 +91,7 @@ Método do executor: [auditoria P63 e quatro skills](metodo-execucao-e-skills/AU
   Cada resultado mostra o caminho, por exemplo **Influencers › Jonny › Ficha**. O número `4` não corresponde a `40`.
 - O índice reúne páginas/áreas, projetos, séries e episódios (com os dados da Publicação e o agrupamento existente),
   fichas/cadastros/imagens dos influencers, entidades/aparências da Biblioteca e filas do Flow.
-  **Imagens** abre o passo de imagens da entidade, não um arquivo individual; **Série** abre a lista de Séries.
+  **Imagens** abre o passo de imagens da entidade, não um arquivo individual; **Série** abre os episódios daquela série.
 - Sem texto, aparecem **Para aprovar**, **Novo episódio**, **Influencers**, **Fila do Flow** e **Publicação**.
   **Novo episódio** leva à página Séries, onde está o botão de preparo já existente. **Fila do Flow** abre a fila
   do projeto atual; fora de um projeto, mostra os destinos de fila para escolher.
@@ -120,12 +120,24 @@ Método do executor: [auditoria P63 e quatro skills](metodo-execucao-e-skills/AU
   A página não contém controles de iniciar/pausar filas.
 
 
-## Séries e etapas do episódio (UX R3/R4)
+## Séries com capas e etapas do episódio (UX-S9 / UX R3/R4)
 
-- A página inicial (`#/`, também `#/series`) reúne os projetos por série. A série e o número do episódio da ficha
-  de Publicação prevalecem; sem ficha, o nome `<série> — Ep. N` identifica a série e a ordem dos episódios.
-  Projetos sem esses dados ficam em **Avulsos**. Nomes com “ensaio”, “teste” ou “Piloto” seguido de um identificador
-  numérico longo ficam em **Ensaios e testes**, recolhido. Esse agrupamento não altera nem arquiva projetos.
+- A página inicial (`#/`, também `#/series`) mostra **um cartão por série**, com capa, número de episódios,
+  quantos têm arquivo de vídeo disponível e último episódio. **O que fazer agora** continua no topo.
+  A série e o número da ficha de Publicação prevalecem; sem ficha, o nome `<série> — Ep. N` identifica a série e a ordem.
+- Clique na capa para abrir `#/series?serie=…`: episódios em miniaturas, estados **roteiro · cenas · pronto · postado**
+  e **Próximo passo** em cada um. O endereço aceita recarga; **Voltar para Séries** retorna à lista.
+- A capa usa `cover_frame_id` quando disponível; sem quadro, lê o MP4 final existente no instante `cover_seconds`
+  da ficha de Publicação. O vídeo fica pausado e mudo, sem controles ou reprodução automática. Nenhuma mídia é gerada.
+  Na série, prevalece o episódio com final disponível cuja ficha foi atualizada mais recentemente; sem final, o quadro
+  do projeto atualizado mais recentemente. Arquivo/quadro indisponível ou incompatível mostra **Sem capa**.
+- **Com vídeo** não conta vídeo de origem nem arquivo ausente. Falha da Publicação mostra **vídeos não conferidos**,
+  em vez de afirmar zero. Os endereços e contratos existentes de API/MCP não mudam.
+- **Influencer — candidatos** fica fora desta lista: seu destino é **Influencers**.
+  Pilotos comuns e projetos sem série ficam em **Avulsos**. Nomes com “ensaio”, “teste” ou “Piloto” seguido de
+  identificador numérico longo ficam em **Arquivo**, recolhido. **Restaurar** devolve aos Avulsos; **Arquivar** recolhe
+  novamente. A escolha persiste **só neste navegador** (`alterlife.series.archive`), sem apagar ou alterar o projeto
+  no banco e sem sincronização entre computadores.
 - O cartão de uma obra autoral ou de um projeto vazio oferece **Abrir episódio** e abre a visão geral do roteiro;
   o de um vídeo abre o **Estúdio**. O próximo passo do autoral não usa as aprovações de storyboard/transcrição do vídeo.
 - No autoral, a linha principal é **Roteiro · Biblioteca (elenco e cenários) · Cenas · Montagem · Publicação**.
@@ -373,7 +385,7 @@ A barra superior leva às telas; cada uma tem uma tarefa:
 
 | Tela | Para quê |
 |---|---|
-| **Projetos** | escolher um projeto (capa, progresso e próximo passo de cada um) ou começar o primeiro |
+| **Séries / Início** | escolher uma série pela capa, abrir seus episódios com próximo passo; avulsos e arquivo reversível |
 | **Novo projeto** | assistente em etapas: pacote, **vídeo do computador**, **link público** ou projeto vazio |
 | **Projeto** | cinco páginas, com os botões **Estúdio · Biblioteca · Prompts · Análise · Produção** abaixo do nome do projeto (abre pelo botão *Abrir estúdio*) |
 | ↳ Estúdio | revisar e aprovar o vídeo: abas Storyboard, Transcrição, Sons ([fora das falas](#sons-fora-das-falas-aba-sons-do-estúdio)) e Histórico |

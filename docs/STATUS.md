@@ -20,6 +20,25 @@
   Antes preservado da rodada ClaudeOMP, não recapturado. Servidor isolado encerrado.
 - Sem acesso ao banco real, uso das portas 8742/8799, gasto, integração na main ou push nesta continuação.
   Sem geração/importação/aprovação real, transporte MCP externo, suíte backend completa ou validação móvel.
+## UX-S9 — Séries com capas, entrega isolada — 12/10/2026
+
+- Ramo `codex/ux-s9-series`, worktree `worktrees/ux-s9-series`; base atualizada com `main` INT19 `8141ecf`.
+  Sem integração na main, push, banco real, portas 8742/8799, geração ou gasto.
+- Início: um cartão por série, contagem de episódios/vídeos disponíveis e último episódio. Capa abre
+  `#/series?serie=…`, com miniaturas, roteiro/cenas/pronto/postado e próximo passo; rotas antigas preservadas.
+- Capas usam quadro existente ou quadro pausado/mudo do MP4 final, no tempo da Publicação, sem gerar imagens.
+  Vídeo de origem/arquivo ausente não conta como final; falha da Publicação não vira zero vídeos.
+- Influencer fora de Séries; pilotos e projetos soltos em Avulsos; testes no Arquivo recolhido e reversível.
+  Organização salva somente no navegador; nenhum projeto é apagado ou alterado no banco.
+- Edge 155 headless/mudo, 1440×900, nos dois temas, em cópia de snapshot congelado INT19:
+  19 projetos, 9 episódios, 4 arquivos de vídeo disponíveis. Capa do final aos 68 s conferida;
+  série recarregável, 9 miniaturas/próximos passos, volta, restauração persistente/rearquivamento e rotas antigas exercitados.
+- Verificação final: **670/670 testes em 78 arquivos**, typecheck e build aprovados. Regressões da capa sem
+  `cover_frame_id`, precedência da Publicação e Arquivo persistente; teste de edição aguarda hidratação antes de digitar.
+  Avisos observados: `scrollTo` não implementado no jsdom e bundle acima de 500 kB.
+- Evidências em `entrega-claude/frentes/codex-dev2/resultados/UX-S9/`: prints antes/depois da INT19 na mesma cópia.
+  Um quadro vinculado está ausente no snapshot e responde 404; depois mostra Sem capa. Arquivos externos não copiados.
+  Nenhum erro JavaScript ou acesso externo/escrita do navegador observado. MCP end-to-end e serviços reais não exercitados.
 
 ## INT19 — T60 + U08 + L20 + V06, montada e ensaiada, não aplicada — 12/10/2026
 

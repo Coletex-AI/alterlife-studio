@@ -1,14 +1,13 @@
-import { ArrowRight, CircleCheck, Clapperboard, Film, LoaderCircle, RefreshCw } from "lucide-react";
+import { useEffect, useState } from "react";
+import { ArrowRight, Clapperboard, Film, LoaderCircle, RefreshCw } from "lucide-react";
 import { api, errorMessage, urls } from "../api/client";
-import type { JobView, PackageView, ProjectSummary } from "../api/types";
+import type { JobView, PackageView, ProjectSummary, PublicationView } from "../api/types";
 import { JobProgress, isActive } from "../components/JobProgress";
 import { NowActions } from "../components/NowActions";
-import { NavLink, paths } from "../navigation";
-import { ReviewMeter } from "../components/ReviewStatus";
+import { NavLink, parseHash, paths } from "../navigation";
 import { Button, Callout } from "../components/ui";
-import { isAuthoredProject, nextStep } from "../lib/nextStep";
-import { groupProjects } from "../lib/projectSeries";
-import { formatDateTime, formatSeconds } from "../lib/time";
+import { isAuthoredProject } from "../lib/nextStep";
+import { episodeProgress, groupProjects, hasFinalVideo, publicationByProject, seriesCover, type ProjectGroup } from "../lib/projectSeries";
 import { useResource } from "../lib/useResource";
 import { NewEpisode } from "./newProject/NewEpisode";
 
@@ -16,13 +15,42 @@ interface Props {
   onOpen: (projectId: string) => void;
 }
 
+const ARCHIVE_KEY = "alterlife.series.archive";
+
+function readArchive(): Record<string, boolean> {
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(ARCHIVE_KEY) ?? "{}");
+    if (saved && typeof saved === "object" && !Array.isArray(saved)) {
+      return Object.fromEntries(Object.entries(saved).filter(([, value]) => typeof value === "boolean"));
+    }
+  } catch { /* Sem armazenamento: a organização funciona nesta aba. */ }
+  return {};
+}
 export function Projects({ onOpen }: Props) {
   const projects = useResource(() => api.listProjects(), "projects");
   const packages = useResource(() => api.listPackages(), "packages");
   const jobs = useResource(() => api.listJobs({ limit: 20 }), "tarefas");
   const publication = useResource(() => api.publicationQueue(), "projects:publication");
+  const [hash, setHash] = useState(window.location.hash);
+  const [archive, setArchive] = useState(readArchive);
+  useEffect(() => {
+    const changed = () => setHash(window.location.hash);
+    window.addEventListener("hashchange", changed);
+    return () => window.removeEventListener("hashchange", changed);
+  }, []);
   const list = projects.data ?? [];
   const groups = groupProjects(list, publication.data);
+  const posts = publicationByProject(publication.data);
+  const route = parseHash(hash);
+  const seriesName = route.page === "projects" ? route.seriesName : undefined;
+  const selected = groups.series.find(group => group.name.toLocaleLowerCase("pt-BR") === seriesName?.toLocaleLowerCase("pt-BR"));
+  const singles = [...groups.singles.filter(project => !archive[project.id]), ...groups.trials.filter(project => archive[project.id] === false)];
+  const archived = [...groups.trials.filter(project => archive[project.id] !== false), ...groups.singles.filter(project => archive[project.id])];
+  function moveToArchive(id: string, archived: boolean) {
+    const next = { ...archive, [id]: archived };
+    setArchive(next);
+    try { localStorage.setItem(ARCHIVE_KEY, JSON.stringify(next)); } catch { /* Escolha em memória nesta aba. */ }
+  }
   // Tarefas para acompanhar: em andamento ou interrompidas/falhas recentes que ainda não viraram projeto.
   const pending = (jobs.data ?? []).filter(
     (job) => isActive(job) || ((job.status === "interrupted" || job.status === "failed") && !job.outputs.project_id),
@@ -45,11 +73,12 @@ export function Projects({ onOpen }: Props) {
       </section>
       <header className="page-header">
         <div>
-          <h1>Séries</h1>
-          <p className="page-header__lead">Episódios por série, projetos avulsos e ensaios separados. Continue de onde parou.</p>
+          {seriesName && <NavLink to={paths.series} className="series-back">Voltar para Séries</NavLink>}
+          <h1>{selected?.name ?? (seriesName ? "Série não encontrada" : "Séries")}</h1>
+          <p className="page-header__lead">{seriesName ? "Escolha um episódio para continuar. Roteiro · cenas · pronto · postado." : "Uma capa por história. Abra uma série para ver seus episódios."}</p>
         </div>
       </header>
-      <NewEpisode />
+      {!seriesName && <NewEpisode />}
 
       {pending.length > 0 && (
         <section className="tasks" aria-labelledby="tasks-title">
@@ -97,21 +126,31 @@ export function Projects({ onOpen }: Props) {
               <Button size="sm" icon={RefreshCw} onClick={() => void publication.reload()}>Tentar de novo</Button>
             </Callout>
           )}
-          {groups.series.map((group) => (
-            <section className="project-group" key={group.name} aria-label={group.name}>
-              <h2>{group.name} <span className="project-group__count">{group.projects.length} episódio(s)</span></h2>
-              <NewEpisode sourceProjectId={group.projects.at(-1)?.id} />
-              <ProjectCards projects={group.projects} runningByProject={runningByProject} />
+          {seriesName ? selected ? (
+            <section className="project-group" aria-label={selected.name}>
+              <p className="muted">{selected.projects.length} episódios · {publication.data ? `${selected.projects.filter(project => hasFinalVideo(posts.get(project.id))).length} com vídeo` : "vídeos não conferidos"}</p>
+              <NewEpisode sourceProjectId={selected.projects.at(-1)?.id} />
+              <ProjectCards projects={selected.projects} runningByProject={runningByProject} posts={posts} />
             </section>
-          ))}
-          <section className="project-group" aria-labelledby="singles-title">
-            <h2 id="singles-title">Avulsos <span className="project-group__count">{groups.singles.length}</span></h2>
-            {groups.singles.length ? <ProjectCards projects={groups.singles} runningByProject={runningByProject} /> : <p className="muted">Nenhum projeto avulso.</p>}
-          </section>
-          <details className="project-group project-group--trials">
-            <summary>Ensaios e testes <span className="project-group__count">{groups.trials.length}</span></summary>
-            {groups.trials.length ? <ProjectCards projects={groups.trials} runningByProject={runningByProject} /> : <p className="muted">Nenhum ensaio ou teste.</p>}
-          </details>
+          ) : (
+            <Callout tone="warning" title="Esta série não está na lista atual.">
+              <p>{seriesName} — volte para Séries ou tente atualizar a lista no topo.</p>
+            </Callout>
+          ) : <>
+            <ul className="series-grid">
+              {groups.series.map(group => <SeriesCard key={group.name} group={group} posts={posts} publicationKnown={Boolean(publication.data)} />)}
+            </ul>
+            {!groups.series.length && <p className="muted">Nenhuma série identificada. Seus projetos estão abaixo.</p>}
+            <section className="project-group" aria-labelledby="singles-title">
+              <h2 id="singles-title">Avulsos <span className="project-group__count">{singles.length}</span></h2>
+              {singles.length ? <ProjectCards projects={singles} runningByProject={runningByProject} posts={posts} onArchive={id => moveToArchive(id, true)} /> : <p className="muted">Nenhum projeto avulso.</p>}
+            </section>
+            <details className="project-group project-group--trials">
+              <summary>Arquivo <span className="project-group__count">{archived.length}</span></summary>
+              <p className="muted">Ensaios e testes antigos. Nada é apagado. Restaurar devolve o projeto aos Avulsos neste navegador.</p>
+              {archived.length ? <ProjectCards projects={archived} runningByProject={runningByProject} posts={posts} onRestore={id => moveToArchive(id, false)} /> : <p className="muted">Nenhum projeto no arquivo.</p>}
+            </details>
+          </>}
         </div>
       )}
     </div>
@@ -135,70 +174,94 @@ function Welcome({ packages }: { packages: PackageView[] }) {
   </section>;
 }
 
-function ProjectCards({ projects, runningByProject }: { projects: ProjectSummary[]; runningByProject: Map<string, JobView> }) {
-  return <ul className="project-grid">{projects.map((project) => (
-    <ProjectCard key={project.id} project={project} running={runningByProject.get(project.id)} />
+function Cover({ project, post }: { project?: ProjectSummary; post?: PublicationView }) {
+  const [failed, setFailed] = useState(false);
+  useEffect(() => setFailed(false), [project?.cover_frame_id]);
+  return <div className="series-cover" aria-hidden="true">
+    {project?.cover_frame_id && !failed
+      ? <img src={urls.asset(project.cover_frame_id)} alt="" loading="lazy" onError={() => setFailed(true)} />
+      : project && post && hasFinalVideo(post)
+        ? <FinalCover key={`${project.id}:${post.revision}:${post.file?.path}`} projectId={project.id} post={post} />
+        : <><Film size={28} strokeWidth={1.5} /><span>Sem capa</span></>}
+  </div>;
+}
+
+function FinalCover({ projectId, post }: { projectId: string; post: PublicationView }) {
+  const [failed, setFailed] = useState(false);
+  const [ready, setReady] = useState(false);
+  const file = post.file!;
+  const source = useResource(async () => {
+    const name = file.path.split(/[\\/]/).at(-1);
+    if (file.kind === "edicao_pro") {
+      const editing = await api.editing(projectId);
+      const render = editing.renders.find(item => item.file_ok && item.file_name === name && (!file.sha256 || item.sha256 === file.sha256));
+      if (render) return urls.editRenderFile(render.id, "video");
+    } else {
+      const timeline = await api.getTimeline(projectId);
+      const output = timeline.outputs.find(item => (item.kind === "final_mp4" || item.kind === "segment_final_mp4") && item.file_name === name && (!file.sha256 || item.sha256 === file.sha256));
+      if (output) return urls.assemblyOutput(output.id);
+    }
+    // Finais importados prontos têm uma URL própria; nenhum caminho local vai para o navegador.
+    return post.status === "pronto_para_postar"
+      ? `/api/projects/${encodeURIComponent(projectId)}/publicacao/arquivo?expected_revision=${post.revision}`
+      : null;
+  }, `${projectId}:cover:${post.revision}`);
+  if (failed || source.error || (!source.loading && !source.data)) return <><Film size={28} strokeWidth={1.5} /><span>Sem capa</span></>;
+  return <>
+    {!ready && <span>Carregando capa…</span>}
+    {source.data && <video src={source.data} preload="metadata" muted playsInline tabIndex={-1} disablePictureInPicture
+      style={{ visibility: ready ? "visible" : "hidden" }}
+      onLoadedMetadata={event => {
+        const video = event.currentTarget;
+        video.currentTime = Math.min(Math.max(0.001, post.draft.cover_seconds), Math.max(0.001, video.duration - 0.05));
+      }}
+      onSeeked={() => setReady(true)} onError={() => setFailed(true)} />}
+  </>;
+}
+
+function SeriesCard({ group, posts, publicationKnown }: { group: ProjectGroup; posts: Map<string, PublicationView>; publicationKnown: boolean }) {
+  const latest = group.projects.at(-1)!;
+  const latestPost = posts.get(latest.id);
+  const number = latestPost?.draft.episode ?? /^.+?\s+—\s+Ep\.\s*(\d+)\b/i.exec(latest.name)?.[1];
+  const cover = seriesCover(group, posts);
+  return <li data-testid="series-card">
+    <NavLink to={paths.seriesDetail(group.name)} className="series-card">
+      <Cover project={cover} post={cover && posts.get(cover.id)} />
+      <div className="series-card__body">
+        <h2>{group.name}</h2>
+        <p>{group.projects.length} episódios · {publicationKnown ? `${group.projects.filter(project => hasFinalVideo(posts.get(project.id))).length} com vídeo` : "vídeos não conferidos"}</p>
+        <p className="muted">Último: {number ? `ep. ${number} · ` : ""}{latest.name}</p>
+        <span className="series-card__open">Ver episódios <ArrowRight aria-hidden="true" size={16} /></span>
+      </div>
+    </NavLink>
+  </li>;
+}
+
+function ProjectCards({ projects, runningByProject, posts, onArchive, onRestore }: {
+  projects: ProjectSummary[]; runningByProject: Map<string, JobView>; posts: Map<string, PublicationView>;
+  onArchive?: (id: string) => void; onRestore?: (id: string) => void;
+}) {
+  return <ul className="episode-grid">{projects.map(project => (
+    <ProjectCard key={project.id} project={project} running={runningByProject.get(project.id)} post={posts.get(project.id)} onArchive={onArchive} onRestore={onRestore} />
   ))}</ul>;
 }
 
-function ProjectCard({ project, running }: { project: ProjectSummary; running?: JobView }) {
-  const step = nextStep(project);
+function ProjectCard({ project, running, post, onArchive, onRestore }: {
+  project: ProjectSummary; running?: JobView; post?: PublicationView;
+  onArchive?: (id: string) => void; onRestore?: (id: string) => void;
+}) {
+  const step = episodeProgress(project, post);
   const authored = isAuthoredProject(project);
-  const meta = [
-    project.duration_us ? `${formatSeconds(project.duration_us, 1)} s` : "sem mídia",
-    project.aspect_ratio,
-    project.language,
-  ].join(" · ");
-  return (
-    <li className="project-card" data-testid="project-card">
-      <div className="project-card__cover" aria-hidden="true">
-        {project.cover_frame_id ? (
-          <img src={urls.asset(project.cover_frame_id)} alt="" width={96} height={170} />
-        ) : (
-          <Film size={28} strokeWidth={1.5} />
-        )}
-      </div>
-      <div className="project-card__body">
-        <h3 className="project-card__title">{project.name}</h3>
-        <p className="project-card__meta">
-          {meta} · atualizado em {formatDateTime(project.updated_at)}
-        </p>
-        {!authored && project.block_count > 0 && (
-          <div className="project-card__progress">
-            <span className="project-card__label">Storyboard</span>
-            <ReviewMeter counts={project.storyboard_counts} total={project.block_count} itemLabel="blocos" />
-          </div>
-        )}
-        {!authored && project.segment_count > 0 && (
-          <div className="project-card__progress">
-            <span className="project-card__label">Transcrição</span>
-            <ReviewMeter counts={project.transcript_counts} total={project.segment_count} itemLabel="falas" feminine />
-          </div>
-        )}
-        {running && (
-          <p className="project-card__running">
-            <LoaderCircle aria-hidden="true" size={14} strokeWidth={2.25} className="spin" /> Análise em andamento ·{" "}
-            <span className="mono">{Math.round(running.progress * 100)}%</span>
-          </p>
-        )}
-        <p className={`next-step${step.done ? " next-step--done" : ""}`}>
-          {step.done ? (
-            <CircleCheck aria-hidden="true" size={16} strokeWidth={2} />
-          ) : (
-            <ArrowRight aria-hidden="true" size={16} strokeWidth={2} />
-          )}
-          <span>
-            <span className="next-step__label">Próximo passo: </span>
-            {step.text}
-          </span>
-        </p>
-        <div className="project-card__actions">
-          <NavLink to={authored ? paths.script(project.id) : paths.project(project.id)} className="btn btn--primary">
-            <Clapperboard aria-hidden="true" size={16} strokeWidth={2} />
-            {authored ? "Abrir episódio" : "Abrir estúdio"}
-          </NavLink>
-        </div>
-      </div>
-    </li>
-  );
+  return <li className="episode-card" data-testid="project-card">
+    <NavLink to={authored ? paths.script(project.id) : paths.project(project.id)} className="episode-card__open">
+      <Cover project={project} post={post} />
+      <h3>{project.name}</h3>
+      <span className={`episode-status episode-status--${step.status}`}>{step.status}</span>
+      <span className="episode-card__destination"><Clapperboard aria-hidden="true" size={16} />{authored ? "Abrir episódio" : "Abrir estúdio"}</span>
+    </NavLink>
+    {running && <p className="project-card__running"><LoaderCircle aria-hidden="true" size={14} className="spin" /> Análise em andamento · {Math.round(running.progress * 100)}%</p>}
+    <NavLink to={step.to} className="next-step"><ArrowRight aria-hidden="true" size={16} /><span><span className="next-step__label">Próximo passo: </span>{step.text}</span></NavLink>
+    {onArchive && <Button size="sm" variant="ghost" aria-label={`Arquivar ${project.name}`} onClick={() => onArchive(project.id)}>Arquivar</Button>}
+    {onRestore && <Button size="sm" variant="ghost" aria-label={`Restaurar ${project.name}`} onClick={() => onRestore(project.id)}>Restaurar</Button>}
+  </li>;
 }
