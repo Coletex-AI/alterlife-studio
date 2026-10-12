@@ -146,12 +146,18 @@ it("resposta atrasada não aparece na página nova e o histórico da página ant
   expect(await screen.findByText(turn.answer)).toBeVisible();
 });
 
-it("preparar ficha não inicia fila e cancelar a confirmação não gera imagens", async () => {
+it("preparar ficha não inicia fila; o botão confirma a fala certa e mostra o andamento até o resultado", async () => {
   const create = vi.spyOn(api, "createGeminiSheet");
+  const sheet = { id: "s1", name: "Lontra", kind: "character", style: "3D", description: "Casaco amarelo", state: "queued",
+    variation_of: null, candidate_id: null, created_at: "", finished_at: null, message: null, requested_by: "Coletex",
+    conversation_url: null, conversation_images: 0,
+    requests: [{ id: "r1", view: "frente", label: "Frente", state: "sending", attempts: 1 }] } as never;
+  const confirmSheet = vi.spyOn(api, "voiceConfirmSheet").mockResolvedValue(sheet);
+  const progress = vi.spyOn(api, "geminiSheet").mockResolvedValue(sheet);
   vi.spyOn(api, "voiceText").mockResolvedValue({
-    said: "Prepare lontra", answer: "Ficha preparada", agent: "gemini", request_id: null, area: "candidates",
+    id: 7, said: "Prepare lontra", answer: "Ficha preparada", agent: "gemini", request_id: null, area: "candidates",
     prepared: { type: "ficha_gemini", fields: { name: "Lontra", kind: "character", style: "3D", description: "Casaco amarelo" },
-      requests: [{ view: "frente", label: "Frente", prompt: "Lontra de frente", problems: [] }] },
+      requests: [{ view: "frente", label: "Frente", prompt: "Lontra de frente", problems: [] }], sheet_id: null },
   });
   render(<VoiceConversation route={{ page: "candidates" }} />);
   fireEvent.click(screen.getByRole("button", { name: "Conversar com o agente" }));
@@ -160,12 +166,25 @@ it("preparar ficha não inicia fila e cancelar a confirmação não gera imagens
   fireEvent.change(screen.getByRole("textbox", { name: "Mensagem" }), { target: { value: "Prepare lontra" } });
   fireEvent.submit(screen.getByRole("textbox", { name: "Mensagem" }).closest("form")!);
   await screen.findByText("Ficha preparada");
+  expect(confirmSheet).not.toHaveBeenCalled();
+  expect(progress).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Criar ficha e iniciar fila" }));
+  await waitFor(() => expect(confirmSheet).toHaveBeenCalledOnce());
+  expect(confirmSheet.mock.calls[0]![0]).toBe(7);
   expect(create).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByText("Ficha preparada: Lontra"));
-  fireEvent.click(screen.getByRole("button", { name: "Criar ficha Gemini e iniciar fila" }));
-  await screen.findByRole("button", { name: "Criar ficha e iniciar fila" });
-  expect(create).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
-  expect(create).not.toHaveBeenCalled();
-  await waitFor(() => expect(screen.getByRole("textbox", { name: "Mensagem" })).toBeEnabled());
+  expect(await screen.findByTestId("voice-sheet-progress")).toHaveTextContent("Frente: gerando");
+  expect(screen.queryByRole("button", { name: "Criar ficha e iniciar fila" })).not.toBeInTheDocument();
+});
+
+it("resposta fora do formato devolve a fala para a caixa com o motivo", async () => {
+  const { ApiError } = await import("../src/api/client");
+  vi.spyOn(api, "voiceText").mockRejectedValue(new ApiError(422, "voice_answer_invalid", "O agente respondeu fora do formato duas vezes.",
+    { said: "Cria o Jorginho", problems: ["ficha_gemini.style: String should have at most 120 characters"] }));
+  render(<VoiceConversation route={{ page: "projects" }} />);
+  fireEvent.click(screen.getByRole("button", { name: "Conversar com o agente" }));
+  await waitFor(() => expect(api.voiceHistory).toHaveBeenCalled());
+  fireEvent.change(screen.getByRole("textbox", { name: "Mensagem" }), { target: { value: "Cria o Jorginho" } });
+  fireEvent.submit(screen.getByRole("textbox", { name: "Mensagem" }).closest("form")!);
+  expect(await screen.findByRole("alert")).toHaveTextContent("ficha_gemini.style");
+  expect(screen.getByRole("textbox", { name: "Mensagem" })).toHaveValue("Cria o Jorginho");
 });

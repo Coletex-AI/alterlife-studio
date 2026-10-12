@@ -158,6 +158,10 @@ function gemini(resposta: "imagem" | "limite" | "texto" | "recusa" | "travou", {
   return s;
 }
 
+// T68: visibilidade da aba (o Chrome esconde a aba de trás; o Gemini não envia escondido).
+let visibilidade: DocumentVisibilityState = "visible";
+const pedidosDeVisibilidade: boolean[] = [];
+
 function carregar(avancarRelogio = true) {
   delete G.__alterlifeGemini;
   new Function("module", UTIL)(undefined);
@@ -168,7 +172,14 @@ function carregar(avancarRelogio = true) {
       onMessage: { addListener: (fn: Listener) => (listener = fn) },
       // Entrada confiável: o service worker clica no ponto pedido (aqui, no botão de enviar).
       sendMessage: async (m: { type: string; x?: number }) => {
+        if (m.type === "AL_GEMINI_VISIVEL") {
+          const mostrar = Boolean((m as { mostrar?: boolean }).mostrar);
+          pedidosDeVisibilidade.push(mostrar);
+          if (mostrar) visibilidade = "visible";
+          return { ok: true };
+        }
         if (m.type !== "AL_TRUSTED_INPUT") return { ok: false };
+        if (visibilidade === "hidden") return { ok: true }; // aba escondida: o clique "passa", mas o Gemini não envia
         // Clica no elemento do ponto pedido (data-x marca alvos além do botão de enviar).
         const alvo = [...document.querySelectorAll<HTMLElement>("[data-x]")].find((el) => Number(el.dataset.x) + 150 === m.x);
         (alvo ?? document.querySelector<HTMLButtonElement>(ENVIAR)!).click();
@@ -203,6 +214,9 @@ describe("gemini.js no Gemini simulado", { timeout: 20000 }, () => {
     Element.prototype.getClientRects = () => [rect] as unknown as DOMRectList; // basta ter um retângulo
     Object.defineProperty(HTMLImageElement.prototype, "naturalWidth", { configurable: true, get: () => 1024 });
     Object.defineProperty(HTMLImageElement.prototype, "naturalHeight", { configurable: true, get: () => 1024 });
+    visibilidade = "visible";
+    pedidosDeVisibilidade.length = 0;
+    Object.defineProperty(document, "visibilityState", { configurable: true, get: () => visibilidade });
     document.elementFromPoint = (x) =>
       [...document.querySelectorAll<HTMLElement>("[data-x]")].find((el) => Number(el.dataset.x) + 150 === x) ??
       document.querySelector(ENVIAR);
@@ -220,6 +234,23 @@ describe("gemini.js no Gemini simulado", { timeout: 20000 }, () => {
     const r = await carregar()(PEDIDO);
     expect(r).toMatchObject({ ok: true, src: GERADA, conta: 2, modo: "3.8 Flash", nivel_lido: "Máx.", proporcao_lida: "9:16", anexo: "+ › Enviar arquivos" });
     expect(s).toMatchObject({ cliques: 1, anexos: 1, uploads: 1, enviado: "Gere uma imagem   da lontra", modelo: "3.8 Flash", nivel: "Máx.", proporcao: "9:16", estilos: 0 });
+  });
+
+  it("aba escondida: traz para a frente só para enviar e devolve a aba anterior depois do início", async () => {
+    visibilidade = "hidden";
+    const s = gemini("imagem");
+    const r = await carregar()(PEDIDO);
+    expect(r).toMatchObject({ ok: true, src: GERADA });
+    expect(s.cliques).toBe(1);
+    expect(pedidosDeVisibilidade).toEqual([true, false]);
+    expect((r.passos as { passo: string }[]).map((p) => p.passo)).toContain("aba escondida atrás de outra; trazendo para a frente só para enviar");
+  });
+
+  it("aba visível não troca de aba", async () => {
+    const s = gemini("imagem");
+    expect(await carregar()(PEDIDO)).toMatchObject({ ok: true });
+    expect(s.cliques).toBe(1);
+    expect(pedidosDeVisibilidade).toEqual([]);
   });
 
   it("confirma a proporção no menu quando o botão continua escrito só Proporção", async () => {

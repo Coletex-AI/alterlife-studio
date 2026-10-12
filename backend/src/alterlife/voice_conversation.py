@@ -23,6 +23,7 @@ from .influencer import swaps
 from .integrations.local_tools import run_tvideo_transcribe
 from .library import gemini_web
 from .media.ffmpeg import run_ffmpeg
+from .request_agent import current_agent
 from .storage.database import utc_now
 from .storage.history import record_history
 from .storage.media import MediaStore
@@ -40,12 +41,16 @@ Roteiro exige série e projeto anterior no contexto.
 troca: contrato SwapPropose sem id, mais project_id. Exige post_id, motion_id,
 motion_revision, people:[{entity_id,profile_revision,replace}], engine, duration,
 resolution, keep_audio. Só prepara; confirmação/envio exigem clique humano.
-ficha_gemini: {name,kind:character|setting|prop,style,description}. Prepara prompts,
-NÃO coloca na fila de imagens. A pessoa cria a ficha pela tela.
+ficha_gemini: personagem, cenário ou objeto NOVO (não precisa existir no contexto):
+{name: até 60 caracteres, kind: character|setting|prop, style: UMA frase curta de até 90 caracteres,
+description: aparência em até 1200 caracteres}. Prepara a ficha; a pessoa confirma na conversa
+(botão ou dizendo "pode criar") e só então as imagens entram na fila.
+confirmar_ficha: true só quando a fala atual confirma a última ficha preparada nesta conversa
+("pode criar", "sim, gera"); nunca junto com outra ação.
 clique: aprovar|gastar|identidade|excluir, quando a ação é reservada à pessoa.
 Se faltarem dados ou houver ambiguidade, pergunte e deixe os campos null.
 JSON exato: {"resposta":"texto", "pedido":null, "troca":null,
-"ficha_gemini":null, "clique":null}. Não escreva Markdown nem outros campos.'''
+"ficha_gemini":null, "confirmar_ficha":false, "clique":null}. Não escreva Markdown nem outros campos.'''
 
 
 class Place(BaseModel):
@@ -100,7 +105,29 @@ class Answer(BaseModel):
     pedido: ProposedRequest | None = None
     troca: SwapPreparation | None = None
     ficha_gemini: GeminiPreparation | None = None
+    confirmar_ficha: bool = False
     clique: Literal["aprovar", "gastar", "identidade", "excluir"] | None = None
+
+    def actions(self) -> int:
+        return sum(x is not None for x in (self.pedido, self.troca, self.ficha_gemini, self.clique)) + self.confirmar_ficha
+
+
+def _parse(raw: str) -> Answer:
+    answer = Answer.model_validate_json(raw.strip())
+    if answer.actions() > 1:
+        raise ValueError("mais de uma ação na mesma resposta")
+    return answer
+
+
+def _problems(exc: Exception) -> list[str]:
+    """Motivo legível e sem conteúdo da resposta: campo + regra (Jorginho, 12/10: estilo com mais de 120 caracteres)."""
+    if isinstance(exc, ValidationError):
+        out = []
+        for e in exc.errors(include_url=False, include_input=False):
+            where = ".".join(str(x) for x in e["loc"]) or "resposta"
+            out.append("resposta não é JSON" if e["type"] == "json_invalid" else f"{where}: {e['msg']}")
+        return out[:6]
+    return [str(exc)]
 
 
 def model_for(db, actor: str):
@@ -116,9 +143,47 @@ def history(db, place: Place) -> list[dict]:
     with db.read() as conn:
         if place.project_id and conn.execute("SELECT 1 FROM projects WHERE id = ?", (place.project_id,)).fetchone() is None:
             raise NotFound("Projeto não encontrado.")
-        rows = conn.execute("SELECT turn_json FROM page_conversation WHERE page_key = ? "
+        rows = conn.execute("SELECT id, turn_json FROM page_conversation WHERE page_key = ? "
                             "ORDER BY id DESC LIMIT ?", (page_key(place), HISTORY_LIMIT)).fetchall()
-        return [json.loads(r[0]) for r in reversed(rows)]
+        return [json.loads(r[1]) | {"id": r[0]} for r in reversed(rows)]
+
+
+def _pending_sheet_turn(db, place: Place) -> tuple[int, dict] | None:
+    """A última ficha preparada nesta conversa e ainda não criada (confirmação por voz)."""
+    for turn in reversed(history(db, place)):
+        prepared = turn.get("prepared") or {}
+        if prepared.get("type") == "ficha_gemini":
+            return (turn["id"], turn) if not prepared.get("sheet_id") else None
+    return None
+
+
+def _create_prepared_sheet(settings, db, turn_id: int, turn: dict) -> dict:
+    """Cria a ficha com os campos que o agente preparou e a pessoa viu (nunca com campos vindos do navegador) e
+    liga a ficha à fala. Uma vez só: a mesma preparação não cria duas fichas."""
+    sheet = gemini_web.create_sheet(db, settings.data_dir / "gemini-web",
+                                    gemini_web.SheetCreate(**turn["prepared"]["fields"]), settings.reviewer_name)
+    with db.transaction() as conn:
+        row = conn.execute("SELECT turn_json FROM page_conversation WHERE id = ?", (turn_id,)).fetchone()
+        stored = json.loads(row[0])
+        stored["prepared"]["sheet_id"] = sheet["id"]
+        conn.execute("UPDATE page_conversation SET turn_json = ? WHERE id = ?",
+                     (json.dumps(stored, ensure_ascii=False), turn_id))
+    return sheet
+
+
+def confirm_sheet(settings, db, place: Place, turn_id: int) -> dict:
+    """Botão "Criar ficha e iniciar fila" da conversa: confirma a preparação desta página pelo id da fala."""
+    with db.read() as conn:
+        row = conn.execute("SELECT page_key, turn_json FROM page_conversation WHERE id = ?", (turn_id,)).fetchone()
+    if row is None or row[0] != page_key(place):
+        raise NotFound("Essa ficha preparada não está nesta conversa.")
+    turn = json.loads(row[1])
+    prepared = turn.get("prepared") or {}
+    if prepared.get("type") != "ficha_gemini":
+        raise InvalidOperation("Essa fala não preparou uma ficha.", code="voice_nothing_to_confirm")
+    if prepared.get("sheet_id"):
+        return gemini_web.get_sheet(db, prepared["sheet_id"])
+    return _create_prepared_sheet(settings, db, turn_id, turn | {"id": turn_id})
 
 
 
@@ -252,12 +317,24 @@ def converse_text(settings, db, place: Place, text: str) -> dict:
         raise ToolUnavailable("O agente não respondeu. Sua mensagem não criou pedido; tente de novo.",
                               code="voice_model_failed") from exc
     try:
-        answer = Answer.model_validate_json(raw.strip())
-        if sum(x is not None for x in (answer.pedido, answer.troca, answer.ficha_gemini, answer.clique)) > 1:
-            raise ValueError("Uma ação por mensagem.")
-    except (ValidationError, ValueError) as exc:
-        raise InvalidOperation("O agente respondeu fora do formato. Nenhum pedido foi criado.",
-                               code="voice_answer_invalid") from exc
+        answer = _parse(raw)
+    except (ValidationError, ValueError) as first:
+        # Uma correção, pelo mesmo modelo e sem ferramentas: ele recebe só os motivos e devolve o JSON inteiro de novo.
+        # A resposta corrigida passa pela mesma validação completa; nada é aproveitado da inválida.
+        problems = _problems(first)
+        retry = payload | {"sua_resposta_anterior_foi_recusada": problems}
+        try:
+            fixed = model.responder(SYSTEM, json.dumps(retry, ensure_ascii=False), None)
+        except Exception as exc:
+            raise ToolUnavailable("O agente não respondeu à correção. Nada foi criado; sua fala ficou na caixa.",
+                                  code="voice_model_failed", said=text, problems=problems) from exc
+        try:
+            answer = _parse(fixed)
+        except (ValidationError, ValueError) as exc:
+            raise InvalidOperation(
+                "O agente respondeu fora do formato duas vezes. Nada foi criado; sua fala ficou na caixa para tentar de novo.",
+                code="voice_answer_invalid", said=text, problems=_problems(exc),
+            ) from exc
     request = None
     links = []
     prepared = None
@@ -291,10 +368,21 @@ def converse_text(settings, db, place: Place, text: str) -> dict:
         p = answer.ficha_gemini
         preview = gemini_web.preview_prompts(gemini_web.PromptPreview(
             kind=p.kind, style=p.style, description=p.description))
-        prepared = {"type": "ficha_gemini", "fields": p.model_dump(), **preview}
-        answer.resposta = ("Ficha Gemini preparada, sem gerar imagens nem entrar na fila; "
-                           "falta o seu clique em Personagens novos para criar a ficha.")
-        links.append({"label": "Personagens novos", "url": "#/personagens-novos"})
+        prepared = {"type": "ficha_gemini", "fields": p.model_dump(), **preview, "sheet_id": None}
+        answer.resposta = (f"Preparei a ficha de {p.name}. Confira abaixo e confirme aqui (botão ou diga \"pode criar\"); "
+                           "só então as imagens entram na fila do Gemini.")
+    elif answer.confirmar_ficha:
+        pending = _pending_sheet_turn(db, place)
+        if settings.reviewer_kind != "human":
+            answer.resposta = "Só a pessoa confirma a ficha preparada; nesta instância de agente nada foi criado."
+        elif pending is None:
+            answer.resposta = "Não há ficha preparada esperando confirmação nesta conversa. Diga o que quer criar."
+        else:
+            turn_id, previous = pending
+            sheet = _create_prepared_sheet(settings, db, turn_id, previous)
+            prepared = {"type": "ficha_gemini_criada", "sheet_id": sheet["id"], "name": sheet["name"], "turn_id": turn_id}
+            answer.resposta = (f"Criei a ficha de {sheet['name']} e as imagens entraram na fila do Gemini. "
+                               "Acompanhe aqui; o resultado chega para você conferir em Para aprovar.")
     elif answer.clique:
         label, url = {
             "aprovar": ("Para aprovar", "#/para-aprovar"),
@@ -309,8 +397,9 @@ def converse_text(settings, db, place: Place, text: str) -> dict:
             "links": links, "prepared": prepared}
     key = page_key(place)
     with db.transaction() as conn:
-        conn.execute("INSERT INTO page_conversation(page_key, turn_json, created_at) VALUES (?, ?, ?)",
-                     (key, json.dumps(turn, ensure_ascii=False), utc_now()))
+        cursor = conn.execute("INSERT INTO page_conversation(page_key, turn_json, created_at) VALUES (?, ?, ?)",
+                              (key, json.dumps(turn, ensure_ascii=False), utc_now()))
+        turn = turn | {"id": cursor.lastrowid}
         conn.execute("DELETE FROM page_conversation WHERE page_key = ? AND id NOT IN "
                      "(SELECT id FROM page_conversation WHERE page_key = ? ORDER BY id DESC LIMIT ?)",
                      (key, key, HISTORY_LIMIT))
@@ -349,6 +438,12 @@ def register_voice_routes(app, settings, db):
     def get_history(project_id: str | None = None, page: str = "project", area: str = "estudio",
                     route: str = "") -> list[dict]:
         return history(db, Place(project_id=project_id, page=page, area=area, route=route))
+
+    @app.post("/api/voice-conversation/ficha/{turn_id}/confirmar", tags=["voz"], operation_id="voice_confirm_sheet")
+    def post_confirm_sheet(turn_id: int, body: Place) -> dict:
+        if settings.reviewer_kind != "human" or current_agent():
+            raise InvalidOperation("Só a pessoa confirma a ficha preparada.", code="voice_human_required")
+        return confirm_sheet(settings, db, body, turn_id)
 
     @app.post("/api/voice-conversation/text", tags=["voz"], operation_id="voice_text")
     def post_text(body: TextMessage) -> dict:
