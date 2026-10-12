@@ -102,7 +102,9 @@ siga `roteiro-episodio-pelo-agente`, prepare com `prepare_new_episode` e conclua
 `result_ref="project_id:script_revision"`. Só um episódio novo dessa série, preparado depois do pedido,
 com roteiro **proposto**, pode concluir; roteiro aprovado ou episódio anterior são recusados.
 O atendente A01 filtra ficha/aparência; pedidos de roteiro ficam para o agente de roteiro.
-O painel **Falar com o agente** (P37) também cria esses pedidos, sem aprovação ou geração de mídia.
+O painel **Conversar com o agente** (P37 / conversa global A01) também cria esses pedidos, por texto ou voz
+em qualquer página, sem aprovação ou geração de mídia. Usa os mesmos `agent_requests` e contratos MCP.
+Trocas e prompts Gemini podem ser preparados; envio e criação da fila de imagens exigem clique humano.
 
 
 **Atendente automático (A01).** `scripts\ligar-atendente.ps1` (chamado pelo `scripts\ligar-tudo.ps1`, que liga a 8799) deixa

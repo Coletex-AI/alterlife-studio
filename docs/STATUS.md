@@ -1,5 +1,30 @@
 # STATUS — AlterLife Studio
 
+## A01 — Conversa global por texto/voz, entregue no ramo, não integrada — 12/10/2026
+
+- Continuação de `c6e8582`, ramo `codex/a01-conversa-global`, worktree `worktrees/a01-conversa-global`.
+  `main` `8141ecf` incorporada por `a3b45ed`; migração A01 renumerada para **0062** em `a324266`,
+  preservando 0060 X03 e 0061 T60/V06. Nenhum merge na main nem push.
+- Conversa disponível sem projeto, com Enter/Enviar, rota e conteúdo visível; histórico de 12 turnos por página.
+  Modelo/voz e contratos MCP existentes preservados; nenhuma alteração própria na navegação do `App.tsx`.
+- Pedido ao agente fica aberto; troca fica em `awaiting_confirmation`, sem reserva ou envio, com link para
+  a conferência existente. Ficha Gemini mostra prompts sem fila; criar a ficha exige confirmação humana.
+  Aprovar, gastar, identidade e excluir retornam link e “falta o seu clique”.
+- API por projeto preservada, inclusive áudio binário, `operation_id` e histórico anterior à A01.
+  Regressão comprovada antes (404) e depois (teste aprovado). Rotas globais adicionadas, não substituem as antigas.
+- Backend focado **72/72**; frontend **675/675 em 78 arquivos**, com `--maxWorkers=2 --testTimeout=15000`;
+  conversa **11/11**, typecheck/build e ruff (`--select F`) aprovados. Rodada frontend padrão anterior:
+  **674 passaram / 1 timeout de 5 s** em fala longa de `obra-autoral`, sem alterar esse teste.
+- Edge headless/mudo, build real: **25 turnos / 14 rotas / 2 temas / 19 prints**; histórico restaurado e
+  recarregado, Enter, cancelamento da ficha e link da troca exercitados; **0 erros JS, 0 áudio, 0 microfone**.
+  “Antes” usa cópia imutável de `8141ecf`; não usa alterações de navegação em andamento no checkout principal.
+- Dados sintéticos v61 copiados para v62, backup automático; **104 tabelas / 22 linhas** fora das alterações
+  esperadas idênticas; 1 pedido aberto, 1 troca aguardando confirmação, **0 reservas/jobs/fichas Gemini/pedidos de imagem/candidatos**.
+  Só portas próprias 8826/8827, já encerradas; scaffolds removidos. Nada no banco real ou em 8742/8799.
+- Smoke usa substituto determinístico de modelo/transcrição, com conexões de saída bloqueadas: **0 chamadas de
+  provedor**. Não valida entendimento do modelo real, gravação/transcrição real, reprodução de voz, geração ou envio.
+- Evidências e relatório em `entrega-claude/frentes/codex-omp/resultados/A01/`; operação em `docs/OPERACAO.md` §12.
+
 ## INT19 — T60 + U08 + L20 + V06, montada e ensaiada, não aplicada — 12/10/2026
 
 - Base INT18 `d20244c` (inclui main `d3908f6`), ramo `claude/integracao-1210b`, worktree `worktrees/integracao-1210b`.

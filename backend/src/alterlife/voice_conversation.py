@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Literal
 from uuid import uuid4
 
+from fastapi import Request
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from starlette.concurrency import run_in_threadpool
 
@@ -23,6 +24,7 @@ from .integrations.local_tools import run_tvideo_transcribe
 from .library import gemini_web
 from .media.ffmpeg import run_ffmpeg
 from .storage.database import utc_now
+from .storage.history import record_history
 from .storage.media import MediaStore
 
 HISTORY_LIMIT = 12
@@ -112,10 +114,22 @@ def page_key(place: Place) -> str:
 
 def history(db, place: Place) -> list[dict]:
     with db.read() as conn:
+        if place.project_id and conn.execute("SELECT 1 FROM projects WHERE id = ?", (place.project_id,)).fetchone() is None:
+            raise NotFound("Projeto não encontrado.")
         rows = conn.execute("SELECT turn_json FROM page_conversation WHERE page_key = ? "
                             "ORDER BY id DESC LIMIT ?", (page_key(place), HISTORY_LIMIT)).fetchall()
         return [json.loads(r[0]) for r in reversed(rows)]
 
+
+
+def project_history(db, project_id: str) -> list[dict]:
+    """Contrato por projeto preservado: inclui os turnos anteriores à conversa global."""
+    with db.read() as conn:
+        if conn.execute("SELECT 1 FROM projects WHERE id = ?", (project_id,)).fetchone() is None:
+            raise NotFound("Projeto não encontrado.")
+        rows = conn.execute("SELECT details_json FROM history WHERE project_id = ? AND event_kind = ? "
+                            "ORDER BY id DESC LIMIT ?", (project_id, "voice_conversation", HISTORY_LIMIT)).fetchall()
+        return [json.loads(row[0]) for row in reversed(rows)]
 
 def context(db, project_id: str, place: Place) -> dict:
     with db.read() as conn:
@@ -270,9 +284,9 @@ def converse_text(settings, db, place: Place, text: str) -> dict:
         out = swaps.propose(db, MediaStore(settings.projects_dir), settings, p.project_id, draft,
                             settings.reviewer_name, "agent")
         prepared = {"type": "troca", "id": out["id"]}
-        answer.resposta = "Troca preparada, sem envio nem reserva de gasto; falta o seu clique em Novo vídeo."
-        links.append({"label": "Novo vídeo", "url": f"#/influencers/novo-video?projeto={p.project_id}"
-                      f"&influencer={p.people[0].entity_id}&movimento={p.motion_id}"})
+        answer.resposta = ("Troca preparada, sem envio nem reserva de gasto; falta o seu clique em "
+                           "Influencer → Orçamento e pedido avançado.")
+        links.append({"label": "Conferir troca preparada", "url": f"#/projeto/{p.project_id}/influencer"})
     elif answer.ficha_gemini:
         p = answer.ficha_gemini
         preview = gemini_web.preview_prompts(gemini_web.PromptPreview(
@@ -300,6 +314,12 @@ def converse_text(settings, db, place: Place, text: str) -> dict:
         conn.execute("DELETE FROM page_conversation WHERE page_key = ? AND id NOT IN "
                      "(SELECT id FROM page_conversation WHERE page_key = ? ORDER BY id DESC LIMIT ?)",
                      (key, key, HISTORY_LIMIT))
+        if place.project_id:
+            record_history(conn, place.project_id, "voice_conversation", "Conversa com o agente",
+                           settings.reviewer_name, details=turn)
+            conn.execute("DELETE FROM history WHERE project_id = ? AND event_kind = ? AND id NOT IN "
+                         "(SELECT id FROM history WHERE project_id = ? AND event_kind = ? ORDER BY id DESC LIMIT ?)",
+                         (place.project_id, "voice_conversation", place.project_id, "voice_conversation", HISTORY_LIMIT))
     return turn
 
 
@@ -308,7 +328,24 @@ def converse(settings, db, place: Place, audio: bytes) -> dict:
 
 
 def register_voice_routes(app, settings, db):
-    @app.get("/api/voice-conversation", tags=["voz"], operation_id="voice_history")
+    @app.get("/api/projects/{project_id}/voice-conversation", tags=["voz"], operation_id="voice_history")
+    def get_project_history(project_id: str) -> list[dict]:
+        return project_history(db, project_id)
+
+    @app.post("/api/projects/{project_id}/voice-conversation", tags=["voz"], operation_id="voice_converse")
+    async def post_project_audio(project_id: str, request: Request, area: str = "estudio",
+                                 block_id: str | None = None, entity_id: str | None = None,
+                                 reference_id: str | None = None) -> dict:
+        audio = bytearray()
+        async for chunk in request.stream():
+            audio.extend(chunk)
+            if len(audio) > MAX_AUDIO_BYTES:
+                raise InvalidOperation("Áudio grande demais. Fale até 60 segundos.", code="voice_audio_size")
+        place = Place(project_id=project_id, area=area, block_id=block_id,
+                      entity_id=entity_id, reference_id=reference_id)
+        return await run_in_threadpool(converse, settings, db, place, bytes(audio))
+
+    @app.get("/api/voice-conversation", tags=["voz"], operation_id="page_voice_history")
     def get_history(project_id: str | None = None, page: str = "project", area: str = "estudio",
                     route: str = "") -> list[dict]:
         return history(db, Place(project_id=project_id, page=page, area=area, route=route))
@@ -317,7 +354,7 @@ def register_voice_routes(app, settings, db):
     def post_text(body: TextMessage) -> dict:
         return converse_text(settings, db, body.place, body.text)
 
-    @app.post("/api/voice-conversation", tags=["voz"], operation_id="voice_converse")
+    @app.post("/api/voice-conversation", tags=["voz"], operation_id="page_voice_converse")
     async def post_audio(body: AudioMessage) -> dict:
         try:
             audio = base64.b64decode(body.audio_base64, validate=True)

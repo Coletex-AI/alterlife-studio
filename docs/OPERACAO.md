@@ -1787,19 +1787,23 @@ Não abre o TikTok real nem usa o perfil de Coletex.
 O smoke usa a agenda e a rota de arquivo do backend integrado, sem registrar rotas em memória.
 Evidências em `resultados/F2-36/retomada-2/{chrome,edge}/`; histórico preservado.
 
-## 12. Falar com o agente (P37)
+## 12. Conversar com o agente em todo o Estúdio (P37 / A01)
 
-No topo, ao lado de **Ir para…**, abra **Falar com o agente**. Abra antes um projeto, episódio,
-cena ou ficha. O padrão da conversa é Gemini; configure modelo e reservas em **Ajustes → Agentes e cotas**.
+No topo, ao lado de **Ir para…**, abra **Conversar com o agente**. Funciona também sem projeto:
+Séries, Influencers, Para aprovar, Personagens novos e demais páginas. Configure modelo e reservas em
+**Ajustes → Agentes e cotas**.
 Voz, atendente A01 e parecer de vídeo usam `alterlife.agents.router` e o adaptador OMP não interativo
 `alterlife.agents.omp`, sem criar conta ou API paga. A reserva muda o modelo somente por limite de cota;
 o OMP continua gerenciando as contas de cada serviço. Não há promessa de cota ilimitada.
+
+**Texto:** digite em **Mensagem** e pressione Enter ou **Enviar**. Não precisa de microfone nem Whisper.
+A resposta aparece no painel e usa a mesma leitura por voz; **Silenciar** mantém a conversa só em texto.
 
 **Segure para falar e solte para enviar.** Também funciona segurando Espaço ou Enter no botão.
 Permita o microfone no Chrome/Edge. Cada fala tem até 60 segundos; fechar o painel ou trocar de tela
 interrompe a captura. Ao soltar, o áudio vai apenas ao servidor local: FFmpeg lê o formato do navegador
 e o Whisper do TVideo, o mesmo da análise de vídeo, transcreve em português, com modelos já instalados
-e em modo offline. Nenhum áudio é enviado ao modelo; apenas texto e contexto do projeto.
+e em modo offline. Nenhum áudio é enviado ao modelo; apenas texto e contexto da página.
 
 A conversa mostra sua fala e a resposta. A leitura prefere as vozes naturais pt-BR disponíveis
 no navegador: **Microsoft Francisca Online (Natural)**, **Microsoft Antonio Online (Natural)**
@@ -1815,23 +1819,37 @@ serviço de voz da Microsoft; isso não muda a transcrição local do áudio nem
 do agente que respondeu, sem chamar o modelo. Whisper/TVideo ou modelo indisponível mostra o erro,
 sem inventar transcrição/resposta.
 
-O contexto vem do banco em leitura: projeto, publicação/episódio, história, Biblioteca, cena e
-suas falas, ficha e imagem abertas. Texto não salvo na tela não entra no contexto.
+O contexto inclui a rota, texto visível, campos da página (inclusive não salvos; senhas são excluídas),
+e dados do banco em leitura: projetos, pedidos, candidatos, fichas, galeria, publicação, história,
+cena e suas falas, conforme a área aberta. Conteúdo visível tem limite de 12.000 caracteres.
+O contexto não entrega os pixels das imagens ao modelo: não é uma inspeção visual.
 Pedidos de ficha, aparência e roteiro criam `agent_requests` (`influencer_profile`,
 `influencer_appearance`, `episode_script`), nunca aprovam, geram mídia, gastam ou enviam ao Flow.
 Aparência exige imagem aprovada do personagem; roteiro exige episódio de uma série na Publicação.
-O limite existente da instrução de um pedido é 1.000 caracteres: uma ação maior pede para dividir a fala,
-em vez de cortar suas palavras. Perguntas preservam a transcrição inteira.
+O limite existente da instrução de um pedido é 1.000 caracteres; texto de conversa aceita até 4.000.
 O pedido entra aberto; **Para aprovar** recebe a proposta quando o agente responsável responder.
 O atendente automático A01 atende ficha/aparência; roteiro continua com o agente de roteiro via
 fila MCP e `prepare_new_episode`. Concluir roteiro exige episódio novo com roteiro proposto, não aprovado.
 
-Histórico por projeto: os últimos **12 turnos**, inclusive ao trocar de modelo ou recarregar.
-Guardado em `history`, evento `voice_conversation`; a poda apaga somente turnos antigos desse evento,
-sem alterar os outros registros do projeto. Áudio temporário é removido após a transcrição.
-Histórico de voz usa a estrutura existente; o roteador acrescenta a migração 0058 descrita abaixo.
-API local: `GET/POST /api/projects/{id}/voice-conversation`; POST recebe áudio
-binário e parâmetros `area`, `block_id`, `entity_id`, `reference_id`. Limite: 8 MiB/60 s.
+Uma **troca preparada** fica em `awaiting_confirmation`, sem reserva nem envio. O link **Conferir troca
+preparada** abre o módulo Influencer do projeto, com a conferência existente; o pedido também fica em
+**Orçamento e pedido avançado**. Não abre outro assistente nem cria um segundo pedido.
+Uma **ficha Gemini preparada** mostra os prompts existentes, sem criar ficha, candidato ou fila.
+O botão **Criar ficha Gemini e iniciar fila** exige confirmação humana explícita: só então usa a rota
+existente de criação. Cancelar não gera imagens. Respeite a pausa operacional de novas gerações.
+Aprovar, gastar, alterar identidade e excluir retornam “falta o seu clique” e um link; não são
+executados pela conversa.
+
+Histórico por página/rota: os últimos **12 turnos**, inclusive após recarregar ou trocar de modelo.
+A migração **0062_page_conversation.sql** cria `page_conversation`; conteúdo visível não muda a chave.
+Os turnos por projeto também ficam no evento `history.voice_conversation`, limitado aos últimos 12,
+sem alterar os outros registros. Os turnos anteriores à A01 continuam acessíveis pela API por projeto.
+Áudio temporário é removido após a transcrição.
+API global: `GET /api/voice-conversation` consulta por `project_id` opcional, `page`, `area` e `route`;
+`POST /api/voice-conversation/text` recebe `{text, place}`; `POST /api/voice-conversation` recebe
+`{audio_base64, place}`. `place` identifica página/rota e pode incluir projeto, cena, ficha ou referência.
+API por projeto **preservada**: `GET/POST /api/projects/{id}/voice-conversation`; POST recebe áudio
+binário e parâmetros `area`, `block_id`, `entity_id`, `reference_id`. Limite de áudio: 8 MiB/60 s.
 
 Ensaios de navegador devem ser **headless e mudos** (`--mute-audio`), sem abrir janelas nem usar
 o microfone de Coletex. A configuração base do Playwright aplica esses dois limites. Para provar

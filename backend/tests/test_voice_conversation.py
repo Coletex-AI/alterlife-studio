@@ -220,8 +220,7 @@ def test_swap_preparation_stops_before_confirmation_and_reservation(settings, db
     assert out["estimate_cents"] == 159
     assert out["reserved_cents"] == 0 and out["reserved_credits"] == 0
     assert out["author_kind"] == "agent"
-    assert f"influencer={eid}" in turn["links"][0]["url"]
-    assert f"movimento={motion.id}" in turn["links"][0]["url"]
+    assert turn["links"][0]["url"] == f"#/projeto/{pid}/influencer"
     with db.read() as conn:
         assert conn.execute("SELECT count(*) FROM jobs").fetchone()[0] == 0
 
@@ -233,3 +232,18 @@ def test_mixed_actions_do_not_leave_partial_request(settings, db, store, fake):
         voice.converse_text(settings, db, voice.Place(project_id=pid), "Prepare e aprove")
     assert agent_requests.list_requests(db) == []
     assert voice.history(db, voice.Place(project_id=pid)) == []
+
+
+def test_existing_project_api_preserves_binary_audio_and_legacy_history(settings, db, store, fake):
+    pid, _ = character(db, store)
+    legacy = {"said": "Antes da A01", "answer": "Histórico preservado", "agent": "gemini",
+              "request_id": None, "area": "estudio"}
+    with db.transaction() as conn:
+        record_history(conn, pid, "voice_conversation", "Conversa por voz", "teste", details=legacy)
+    with TestClient(create_app(settings), base_url="http://127.0.0.1") as client:
+        path = f"/api/projects/{pid}/voice-conversation"
+        assert client.get(path).json() == [legacy]
+        response = client.post(path, content=b"fake", params={"area": "biblioteca"})
+        assert response.status_code == 200
+        assert client.get(path).json() == [legacy, response.json()]
+        assert client.get("/api/projects/inexistente/voice-conversation").status_code == 404
