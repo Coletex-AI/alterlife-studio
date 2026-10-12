@@ -1,13 +1,11 @@
-"""Modelo do atendente: o OMP em modo não interativo, sem ferramentas e sem sessão. Só devolve texto (JSON).
-
-Padrão: o pool gratuito do Gemini (google-antigravity/gemini-3.8-flash), com a conta já autenticada no OMP desta
-máquina. Alternativa: --modelo anthropic/claude-opus-5-5. Quem fala com o estúdio é o atendente, não o modelo.
-"""
+"""Transporte OMP não interativo. Escolha e reservas pertencem ao router."""
 
 from __future__ import annotations
 
+import json
 import math
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -22,6 +20,10 @@ EXTENSOES = {"image/png": ".png", "image/jpeg": ".jpg", "image/webp": ".webp"}
 
 class ModeloFalhou(Exception):
     """O modelo não respondeu (erro, tempo esgotado, programa ausente)."""
+
+    def __init__(self, message: str, *, quota: bool = False) -> None:
+        super().__init__(message)
+        self.quota = quota
 
 
 class Modelo(Protocol):
@@ -98,18 +100,36 @@ class ModeloOmp:
                 nome = f"imagem-{index:04d}" + EXTENSOES.get(imagem[1], ".png")
                 Path(pasta, nome).write_bytes(imagem[0])
                 anexos.append("@" + nome)
-            cmd = [*comando_omp(), "-p", "--model", self.nome, "--thinking", self.esforco, "--no-tools", "--no-session",
-                   "--no-skills", "--no-rules", "--no-extensions", "--no-title", "--no-lsp", "--system-prompt", sistema,
-                   *anexos, "Devolva só o JSON pedido."]  # fmt: skip
+            # Uma requisição por entrada: o OMP ainda reveza suas contas, mas não repete turns.
+            Path(pasta, "router.yml").write_text(
+                "retry:\n  enabled: false\n", encoding="utf-8"
+            )
+            cmd = [*comando_omp(), "-p", "--mode", "json", "--model", self.nome, "--thinking", self.esforco,
+                   "--no-tools", "--no-session", "--no-skills", "--no-rules", "--no-extensions", "--no-title",
+                   "--no-lsp", "--no-prewalk", "--config", str(Path(pasta, "router.yml")),
+                   "--system-prompt", sistema, *anexos, "Devolva só o JSON pedido."]  # fmt: skip
             try:
                 feito = subprocess.run(cmd, cwd=pasta, capture_output=True, timeout=self.tempo_limite_s,  # noqa: S603 - lista montada aqui, sem shell
-                                       stdin=subprocess.DEVNULL, check=False)  # fmt: skip
+                                       stdin=subprocess.DEVNULL, check=False,
+                                       creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0)  # fmt: skip
             except subprocess.TimeoutExpired as exc:
                 raise ModeloFalhou(f"sem resposta em {self.tempo_limite_s} s") from exc
             except OSError as exc:
                 raise ModeloFalhou(str(exc)) from exc
         saida = feito.stdout.decode("utf-8", errors="replace")
-        if feito.returncode != 0:
-            erro = feito.stderr.decode("utf-8", errors="replace").strip() or saida.strip()
-            raise ModeloFalhou(f"omp saiu com {feito.returncode}: {erro[-500:]}")
-        return saida
+        messages = []
+        for line in saida.splitlines():
+            try:
+                event = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if event.get("type") == "message_end" and event.get("message", {}).get("role") == "assistant":
+                messages.append(event["message"])
+        last = messages[-1] if messages else {}
+        if feito.returncode != 0 or last.get("stopReason") in ("error", "aborted"):
+            erro = last.get("errorMessage") or feito.stderr.decode("utf-8", errors="replace").strip() or saida
+            quota = bool(re.search(r"\b429\b|usage_limit_reached|RESOURCE_EXHAUSTED", erro, re.I))
+            raise ModeloFalhou(f"OMP: {erro[-500:]}", quota=quota)
+        if not last:
+            raise ModeloFalhou("OMP não devolveu mensagem final.")
+        return "".join(part["text"] for part in last.get("content", []) if part.get("type") == "text")

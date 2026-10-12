@@ -3,7 +3,7 @@
 | Pasta | O que é |
 | --- | --- |
 | [`original/ELTON-FLOW-v1.5.3/`](original/ELTON-FLOW-v1.5.3/) | Cópia **intacta** da ELTON FLOW 1.5.3, de [Elton Machado](https://www.youtube.com/@eltonmachadoIA), como veio no pacote do usuário (`integracao-flow-1.5.3-para-claude.zip`). Os SHA-256 de cada arquivo estão em [`original/ELTON-FLOW-v1.5.3.sha256`](original/ELTON-FLOW-v1.5.3.sha256) e o `.gitattributes` guarda os bytes como estão. Não é a pasta "v2" do usuário (aquela é a versão 1.3.4). |
-| [`alterlife-flow/`](alterlife-flow/) | **AlterLife Flow 1.5.3-alterlife.38**: fila, recarga sozinha quando livre (F2-42), inspeção passiva, edição Omni, leitura de configurações do Flow sem enviar e **Gemini Imagens** (X01 Correção 1: Imagens/Flash/Máx./Proporção, anexo por +, Monitor por passo e papéis por vínculo). |
+| [`alterlife-flow/`](alterlife-flow/) | **AlterLife Flow 1.5.3-alterlife.43**: fila, recarga sozinha quando livre (F2-42), inspeção passiva, edição Omni, correções T45–T51 preservadas e **Gemini Imagens** (X01 Correção 1: Imagens/Flash/Máx./Proporção, anexo por +, Monitor por passo e papéis por vínculo). |
 | [`dramatika-tiktok/`](dramatika-tiktok/) | **Assistente TikTok Studio 0.1.1**: extensão MV3 separada, para **Chrome e Edge**, para inspecionar e preencher o envio. Coletex faz o clique final. Não altera nem substitui a AlterLife Flow. |
 
 ## Recarregar automaticamente a AlterLife Flow — F2-42

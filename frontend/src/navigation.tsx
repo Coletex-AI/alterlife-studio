@@ -14,6 +14,7 @@ export type Route =
   | { page: "projects" }
   | { page: "new"; targetProjectId?: string; packageId?: string }
   | { page: "environment" }
+  | { page: "agents" }
   | { page: "flow" }
   | { page: "publication"; projectId?: string }
   | { page: "inbox" }
@@ -128,6 +129,7 @@ export function parseHash(hash: string): Route {
   const influencer = new RegExp(`^#/projeto/(${UUID})/influencer(?:/(${UUID}))?$`).exec(hash);
   if (influencer?.[1]) return { page: "project", projectId: influencer[1], area: "influencer", entityId: influencer[2] };
   if (hash === "#/ambiente") return { page: "environment" };
+  if (hash === "#/ambiente/agentes") return { page: "agents" };
   const lab = new RegExp(`^#/laboratorio(?:\\?(.*))?$`).exec(hash);
   if (lab) {
     const params = new URLSearchParams(lab[1] ?? "");
@@ -180,6 +182,7 @@ export const paths = {
   flowProjects: "#/flow",
   newEpisode: "#/series/novo-episodio",
   environment: "#/ambiente",
+  agents: "#/ambiente/agentes",
   flow: "#/flow",
   /** Para aprovar: o que espera decisão em todos os projetos (só leitura; “Abrir” leva à tela de cada decisão). */
   inbox: "#/para-aprovar",

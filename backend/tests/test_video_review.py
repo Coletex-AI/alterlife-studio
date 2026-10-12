@@ -101,15 +101,3 @@ def test_quadro_do_parecer_recusa_bytes_ou_revisao_diferentes(settings, db, stor
         assert error.value.code == "stale_review"
 
 
-def test_video_nao_chama_modelo_fora_do_pool_gratuito(settings, db, store, tmp_path):
-    from modelo import ModeloOmp
-
-    class ForaDoPool(ModeloOmp):
-        def responder_imagens(self, sistema, contexto, imagens):
-            pytest.fail("Não pode enviar vídeo a um modelo fora do pool autorizado.")
-
-    _, _, _, a, _ = mundo(settings, db, store, tmp_path)
-    pedir(db, a["id"])
-    assert rodar(novo(settings, db, store, ForaDoPool("anthropic/claude-opus-5-5")), db) == 0
-    assert requests.list_requests(db, a["id"])[0]["state"] == "aberto"
-    assert flow.result_review_proposals(db, a["id"]) == []

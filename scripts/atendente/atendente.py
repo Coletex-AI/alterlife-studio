@@ -12,7 +12,7 @@ Qualquer erro antes de pegar o pedido o deixa aberto (com nota no registro e nov
 falhar depois de pegar, o pedido continua deste atendente e é retomado no ciclo seguinte; Coletex pode cancelá-lo
 na tela. Nada é aprovado: aprovar continua só na interface. Um único atendente por pasta de dados (trava em arquivo).
 
-Uso: python scripts/atendente/atendente.py [--url http://127.0.0.1:8799] [--modelo google-antigravity/gemini-3.8-flash]
+Uso: python scripts/atendente/atendente.py [--url http://127.0.0.1:8799]. Modelos em Ajustes → Agentes e cotas.
 """
 
 from __future__ import annotations
@@ -41,13 +41,15 @@ for _caminho in (str(AQUI), str(SRC)):  # o atendente e o MCP usam sempre o cód
         sys.path.insert(0, _caminho)
 
 from mcp import Client, StdioServerParameters  # noqa: E402
-from modelo import Modelo, ModeloFalhou, ModeloOmp  # noqa: E402
 from pydantic import ValidationError  # noqa: E402
 
+from alterlife.agents.omp import Modelo, ModeloFalhou  # noqa: E402
+from alterlife.agents.router import RoutedModel  # noqa: E402
 from alterlife.config import load_settings  # noqa: E402
 from alterlife.domain.influencer import InfluencerFields, ProfileSave  # noqa: E402
 from alterlife.domain.production import ResultReviewProposal  # noqa: E402
 from alterlife.mcp.server import _actor  # noqa: E402
+from alterlife.storage.database import Database  # noqa: E402
 
 INTERVALO_S = 30
 LOCAL = re.compile(r"^http://(127\.0\.0\.1|localhost)(:\d+)?/?$")
@@ -388,6 +390,8 @@ class Atendente:
 
     async def atender(self, cliente: Any, pedido: dict) -> bool:
         """True se o pedido foi respondido; False se outro o pegou ou ele foi cancelado (nada gravado)."""
+        if isinstance(self.modelo, RoutedModel):
+            self.modelo = self.modelo.for_task(pedido["type"], pedido["id"])
         if pedido["type"] == "entity_from_image":
             return await self.atender_imagem(cliente, pedido)
         if pedido["type"] == "video_review":
@@ -548,8 +552,6 @@ class Atendente:
         limitations.append("Amostragem de 0,2 s pode perder defeitos mais breves; não é reprodução audiovisual contínua.")
         limitations.append("Anexos numerosos são miniaturas em folhas numeradas para caber no canal; detalhes pequenos exigem o quadro em resolução cheia.")
         findings, viewed, previous = [], [], []
-        if isinstance(self.modelo, ModeloOmp) and not self.modelo.nome.startswith("google-antigravity/gemini-"):
-            raise PedidoNaoAtendido("video_review exige Gemini no pool gratuito; não chama outro modelo nem troca a configuração escolhida.")
         times = list(range(0, contexto["duration_us"], 200_000))
         for offset in range(0, len(times), 20):
             batch = []
@@ -589,7 +591,7 @@ class Atendente:
             limitations.append("Lista limitada aos 12 apontamentos de maior confiança.")
         proposta = ResultReviewProposal(
             expected_revision=contexto["revision"], request_id=rid, frames_viewed=viewed,
-            rationale=f"Parecer assistivo do atendente ({self.modelo.nome}); a pessoa decide.",
+            rationale=f"Parecer assistivo do atendente ({', '.join(dict.fromkeys(self.modelo.used_models)) if isinstance(self.modelo, RoutedModel) else self.modelo.nome}); a pessoa decide.",
             findings=sorted(findings, key=lambda f: -f.confidence)[:12], limitations=list(dict.fromkeys(limitations))[:20],
         )
         if not await self._pegar(cliente, pedido):
@@ -625,11 +627,6 @@ def main(argv: list[str] | None = None) -> int:
         default=os.environ.get("ATENDENTE_URL", "http://127.0.0.1:8799"),
         help="instância do agente que lista os pedidos",
     )
-    p.add_argument(
-        "--modelo",
-        default=os.environ.get("ATENDENTE_MODELO", "google-antigravity/gemini-3.8-flash"),
-        help="modelo do OMP; video_review exige google-antigravity/gemini-* (pool); Claude só nos outros pedidos",
-    )
     p.add_argument("--esforco", default=os.environ.get("ATENDENTE_ESFORCO", "medium"))
     p.add_argument(
         "--agente", default=os.environ.get("ATENDENTE_AGENTE"), help="nome do agente nos registros"
@@ -651,9 +648,12 @@ def main(argv: list[str] | None = None) -> int:
     (logs / "atendente.pid").write_text(
         str(os.getpid()), encoding="ascii"
     )  # ligar-atendente.ps1 troca o antigo
-    agente = a.agente or ("Atendente Claude" if "claude" in a.modelo.lower() else "Atendente Gemini")
-    atendente = Atendente(agente, ModeloOmp(a.modelo, a.esforco), cliente_mcp(settings.data_dir), registrar)
-    registrar(f"atendente ligado (pid {os.getpid()}, {agente}, modelo {a.modelo}, pedidos em {a.url}, "
+    agente = a.agente or "Atendente OMP"
+    db = Database(settings.db_path)
+    db.migrate(settings.backups_dir)
+    atendente = Atendente(agente, RoutedModel(db, "influencer_profile", actor=agente, effort=a.esforco),
+                          cliente_mcp(settings.data_dir), registrar)
+    registrar(f"atendente ligado (pid {os.getpid()}, {agente}, modelos por tarefa, pedidos em {a.url}, "
               f"dados {settings.data_dir})")  # fmt: skip
     sem_estudio = False
     try:

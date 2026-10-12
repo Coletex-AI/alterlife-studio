@@ -22,6 +22,26 @@
   preservou três candidatos, aceitou origem gemini-web e conferiu integridade/FKs; fontes X01 não alteradas.
 - Relatório e prints: `entrega-claude/frentes/codex-dev2/resultados/U06/`. Sem banco real, 8742/8799,
   envio ao Flow, gasto, merge, push ou retirada das 13 duplicatas reais.
+## R01 — Roteador de agentes e cotas — 11/10/2026 (entregue para revisão, não integrado)
+
+- Ramo `codex/roteador-agentes`, base **main `2a03801` (INT14, v54)** encontrada no início; INT12 `7322302`
+  indicado no pedido já não era a main atual. Worktree `worktrees/roteador-agentes`.
+- `alterlife.agents.router` centraliza escolha e reservas de ficha/aparência/imagem, roteiro, parecer e voz.
+  Gemini é padrão, exceto roteiro (Claude); atendente, parecer e voz migrados ao mesmo adaptador OMP.
+- Troca apenas por cota, pausa 20 s, cadeia finita e modelo esgotado excluído dos lotes seguintes do pedido.
+  Migração **0055** cria configuração/histórico; ensaio 0054→0055 preservou projeto e histórico, com backup.
+- **Ajustes → Agentes e cotas**: escolha persistida, pool por conta/janela com leitura mascarada do OMP,
+  histórico e login oficial em dois passos. Claude/GPT shared exercitados em `google-antigravity`;
+  Sonnet aceita imagens no catálogo, GPT-OSS só texto.
+- `entrega-claude/frentes/conversar-auto.ts` prepara passagem para ClaudeOMP livre após cota Codex;
+  exige confirmação do coordenador Claude e nunca envia prompt sozinho.
+- Verificação: 48 testes backend direcionados; typecheck, build e 13 testes frontend direcionados;
+  navegador headless/mudo em 1440×1000, persistência após recarga e 13 contas do pool;
+  dois testes de coordenação e ensaio do CLI. Gemini real respondeu em 4,31 s; Sonnet/GPT shared também responderam.
+- Suíte frontend completa observou 621/623: teste de voz corrigido e depois passou no recorte acima;
+  falha não alterada em `adaptation.test.tsx` (nome recebido `RosinhaRosa`, esperado `Rosa`).
+- Relatório/evidências: `entrega-claude/frentes/codex-omp/resultados/R01/`. Sem banco real, 8742/8799,
+  Flow, geração de mídia, merge na main ou push. **0055 também existe na frente X01: renumerar na integração**.
 
 ## INT13 — Cinco entregas e três ajustes, sem aplicação — 11/10/2026
 
@@ -171,10 +191,10 @@
 ## P37 — Conversa por voz no Estúdio — 11/10/2026 (entregue para revisão, não integrado)
 
 - Ramo `codex/voz-agente`, base `main b078dea`, worktree `worktrees/voz-agente`.
-- **Falar com o agente** fixo ao lado de **Ir para…**; painel com Gemini gratuito padrão, Claude alternativo,
-  segurar/soltar por ponteiro ou teclado, conversa textual, voz pt-BR do navegador e silenciar.
+- **Falar com o agente** fixo ao lado de **Ir para…**; seleção Gemini/Claude do P37 foi substituída no R01
+  pelo padrão/reservas em Ajustes; segurar/soltar, texto, voz pt-BR e silenciar continuam.
 - Transcrição pelo Whisper/TVideo local já usado na análise, offline; áudio temporário não vai ao modelo.
-  A01 `scripts/atendente/modelo.py` reutilizado, sem ferramentas/sessão, sem API paga nova.
+  Adaptador A01 migrado no R01 para `alterlife.agents.omp`/`router`, sem ferramentas/sessão, sem API paga nova.
 - Contexto do banco só em leitura: projeto/episódio, cena e falas, Biblioteca/ficha/imagem abertas.
   Ações criam somente pedidos de ficha, aparência ou `episode_script`; nunca aprovam, gastam ou enviam ao Flow.
 - `episode_script` ausente nesta base: contrato da entrega A02 reutilizado sem merge, com conclusão só por

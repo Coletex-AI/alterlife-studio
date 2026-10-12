@@ -22,7 +22,7 @@ _spec = importlib.util.spec_from_file_location("atendente_a01", ARQUIVO)
 atendente = importlib.util.module_from_spec(_spec)
 sys.modules[_spec.name] = atendente
 _spec.loader.exec_module(atendente)
-from modelo import ModeloFalhou  # noqa: E402 - carregado pelo atendente
+from alterlife.agents.omp import ModeloFalhou  # noqa: E402 - carregado pelo atendente
 
 AGENTE = "Atendente teste"
 RESPOSTA = {
