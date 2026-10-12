@@ -210,11 +210,17 @@
   }
 
   async function escolherModeloENivel(modelo, nivel) {
-    const modeloEscolhido = modelo ? await escolherNoSeletor(reModelo(modelo), modelo) : null;
-    const nivelEscolhido = nivel && NIVEIS[nivel] ? await escolherNoSeletor(NIVEIS[nivel], nivel) : null;
-    const lido = await lerSeletor();
-    const confere = (!modelo || (modeloEscolhido?.ok && lido.modelo === modelo)) &&
-      (!nivel || (nivelEscolhido?.ok && lido.nivel === nivel));
+    // T52: o que vale é o seletor LIDO no fim (às 03:45 ele mostrava "3.8 Flash, Máx." e a tentativa foi recusada porque
+    // um clique intermediário falhou ao abrir o menu). Até 2 voltas: escolhe, lê; confere só pelo lido.
+    let lido = { modelo: null, nivel: null };
+    for (let volta = 0; volta < 2; volta++) {
+      lido = await lerSeletor();
+      if (modelo && lido.modelo !== modelo) await escolherNoSeletor(reModelo(modelo), modelo);
+      if (nivel && NIVEIS[nivel] && lido.nivel !== nivel) await escolherNoSeletor(NIVEIS[nivel], nivel);
+      lido = await lerSeletor();
+      if ((!modelo || lido.modelo === modelo) && (!nivel || lido.nivel === nivel)) break;
+    }
+    const confere = (!modelo || lido.modelo === modelo) && (!nivel || lido.nivel === nivel);
     passo("seletor lido", `modelo ${lido.modelo || "?"}, nível ${lido.nivel || "?"}`, confere);
     return { ...lido, ok: confere };
   }
@@ -266,6 +272,16 @@
   }
 
   const dialogoAberto = () => [...document.querySelectorAll("mat-dialog-container, [role='dialog'], [role='alertdialog']")].some(visivel);
+  /** T52: clica no botão de seguir de um aviso aberto (continuar, concordo, aceitar, entendi, ok). Nunca em cancelar/recusar. */
+  function aceitarAviso() {
+    const dialogos = [...document.querySelectorAll("mat-dialog-container, [role='dialog'], [role='alertdialog']")].filter(visivel);
+    for (const d of dialogos) {
+      const botao = [...d.querySelectorAll("button, [role='button']")].filter(visivel)
+        .find((b) => /^(continuar|concordo|aceitar|aceito|entendi|ok|agree|i agree|continue|accept|got it)\b/i.test(textoDe(b).trim()));
+      if (botao) { botao.click(); return true; }
+    }
+    return false;
+  }
 
   /** Caminho principal (tela g1): menu “+” › Enviar arquivos. O seletor de arquivos do sistema é interceptado: o clique
    * na entrada de arquivo é cancelado e o arquivo é entregue a ela direto. */
@@ -309,7 +325,12 @@
         if (nova) entregar(nova);
       }
       await esperar(() => entregue || dialogoAberto(), 1500, 100);
-      if (!entregue && dialogoAberto()) return { erro: "o Gemini abriu um aviso antes de enviar arquivos (aceite uma vez na aba, à mão)" };
+      // T52: Coletex autorizou (12/10) "clicar em continuar / concordo sempre que aparecer" no aviso de envio de arquivos.
+      if (!entregue && dialogoAberto() && aceitarAviso()) {
+        passo("aviso do Gemini aceito", "autorização de Coletex (12/10): continuar/concordo");
+        await esperar(() => entregue, 3000, 100);
+      }
+      if (!entregue && dialogoAberto()) return { erro: "o Gemini abriu um aviso antes de enviar arquivos e não achei o botão de continuar" };
       if (!entregue) {
         const todas = [...document.querySelectorAll("input[type='file']")];
         const nova = todas.find((i) => !ja.has(i)) || todas[todas.length - 1];
@@ -352,17 +373,29 @@
     return String(ed.innerText || ed.textContent || "").replace(/\s+/g, " ").trim();
   }
 
-  async function escrever(ed, texto) {
+  // T52: o campo do Gemini é um Quill (div.ql-editor). Normaliza aspas/travessões/espaços dos dois lados; tenta
+  // insertText primeiro (o Quill trata), depois colar; limpa com selecionar-tudo + apagar (não com textContent).
+  const comparavel = (s) => String(s).replace(/[“”«»]/g, '"').replace(/[‘’]/g, "'").replace(/[–—]/g, "-").replace(/\s+/g, " ").trim();
+  const comando = (nome, valor) => {
+    try { return typeof document.execCommand === "function" && document.execCommand(nome, false, valor); } catch { return false; }
+  };
+  function limparCampo(ed) {
     ed.focus();
+    if (!(comando("selectAll") && comando("delete")) && textoDoCampo(ed)) ed.textContent = "";
+  }
+  async function escrever(ed, texto) {
+    const alvo = comparavel(texto);
+    const confere = () => comparavel(textoDoCampo(ed)) === alvo;
+    limparCampo(ed);
+    if (comando("insertText", texto) && (await esperar(confere, 2000))) return true;
+    limparCampo(ed);
     const dt = new DataTransfer();
     dt.setData("text/plain", texto);
     ed.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true }));
-    const alvo = texto.replace(/\s+/g, " ").trim();
-    if (!(await esperar(() => textoDoCampo(ed) === alvo, 2000))) {
-      ed.textContent = "";
-      document.execCommand("insertText", false, texto);
-    }
-    return textoDoCampo(ed) === alvo;
+    if (await esperar(confere, 2000)) return true;
+    const lido = comparavel(textoDoCampo(ed));
+    passo("texto lido", `esperado ${alvo.length} caracteres, lido ${lido.length}: “${lido.slice(0, 60)}…${lido.slice(-40)}”`, false);
+    return false;
   }
 
   async function cliqueConfiavel(el) {
