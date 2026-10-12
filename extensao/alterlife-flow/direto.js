@@ -207,7 +207,15 @@
   /** Pronto para seguir: miniatura carregada, ou chip de VÍDEO sem indicador de progresso (o id é conferido à parte). */
   // T48: o vídeo só vale com o id do arquivo já legível no chip (11/10 21:56: aceito cedo demais, a conferência seguinte
   // achou o anexo "ilegível").
-  const idDoChip = (chip) => { const img = chip.querySelector("img, video"); return idDoArquivo(img && (img.currentSrc || img.src || img.poster)); };
+  // T50: o chip de vídeo do Flow real não tem <img>, só <video src="https://flow-content.google/video/<id>…"> (22:14).
+  const idDoChip = (chip) => {
+    if (!chip) return null;
+    const img = chip.querySelector("img");
+    const deImg = idDoArquivo(img && (img.currentSrc || img.src));
+    if (deImg) return deImg;
+    const video = chip.querySelector("video");
+    return idDoArquivo(video && (video.currentSrc || video.src || video.getAttribute("src") || video.poster));
+  };
   const anexoPronto = (chip) => anexoCarregado(chip) || (chip.matches(S.videoChip) && !!idDoChip(chip));
   /** Para o Monitor: o começo do HTML do chip, quando ele não é reconhecido como carregado. */
   const resumoChip = (chip) => (chip?.outerHTML || "").replace(/\s+/g, " ").slice(0, 400);
@@ -288,7 +296,7 @@
     };
     return anexos(box).map((el, posicao) => {
       const img = el.querySelector("img");
-      return { posicao, slot: funcao(el), file_id: idDoArquivo(img && (img.currentSrc || img.src)), carregado: anexoCarregado(el) };
+      return { posicao, slot: funcao(el), file_id: idDoChip(el), carregado: anexoCarregado(el) };
     });
   }
 
@@ -297,7 +305,7 @@
     return anexos(caixa()).map(el => {
       const img = el.querySelector("img");
       return { kind: el.matches(S.videoChip) ? "video" : "image",
-        file_id: idDoArquivo(img && (img.currentSrc || img.src)), loaded: anexoPronto(el) };
+        file_id: idDoChip(el), loaded: anexoPronto(el) };
     });
   }
 
@@ -1070,7 +1078,7 @@
     if (anexos(caixa()).length !== antes + 1) throw new Error("entrou mais de um anexo de uma vez");
     const novas = anexos(caixa()).filter(chip => {
       const img = chip.querySelector("img");
-      const id = idDoArquivo(img && (img.currentSrc || img.src));
+      const id = idDoChip(chip);
       return !originais.some(a => a.file_id === id);
     });
     if (novas.length !== 1 || (novas[0].matches(S.videoChip) ? "video" : "image") !== tipo ||
@@ -1086,7 +1094,7 @@
     if (!anexoCarregado(chip)) avisar(`${ref.name}: vídeo conferido por tipo e id na caixa, sem miniatura reconhecível; seguindo`);
     await fecharSeletor();
     const img = chip.querySelector("img");
-    return { subiu, metodo, direitos, file_id: idDoArquivo(img && (img.currentSrc || img.src)) };
+    return { subiu, metodo, direitos, file_id: idDoChip(chip) };
   }
 
   const semEspaco = (t) => String(t || "").replace(/\s+/g, "");
@@ -1249,7 +1257,7 @@
   function idDoAnexo(ref, pos) {
     const alvo = ref.slot ? quadro(caixa(), ref.slot) : anexos(caixa())[pos];
     const img = alvo && alvo.querySelector("img");
-    return idDoArquivo(img && (img.currentSrc || img.src));
+    return idDoChip(alvo);
   }
 
   /** Inclui a linha na caixa (ou no espaço): o clique, ou “Incluir no comando”; confere que entrou. */
