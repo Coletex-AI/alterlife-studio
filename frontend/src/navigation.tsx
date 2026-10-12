@@ -189,7 +189,7 @@ export const paths = {
   environment: "#/ambiente",
   agents: "#/ambiente/agentes",
   flow: "#/flow",
-  /** Para aprovar: o que espera decisão em todos os projetos (só leitura; “Abrir” leva à tela de cada decisão). */
+  /** Para aprovar: pendências agrupadas; decisões humanas individuais ou em lote conferido, pelas rotas existentes. */
   inbox: "#/para-aprovar",
   /** Para aprovar filtrado: só o que espera decisão de um item da Biblioteca. */
   inboxItem: (entityId: string) => `#/para-aprovar?item=${entityId}`,

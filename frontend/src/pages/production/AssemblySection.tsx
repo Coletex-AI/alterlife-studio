@@ -344,7 +344,7 @@ export function AssemblySection({ projectId, timeline }: { projectId: string; ti
               Corte e volume · cena {pad(target.block_position)} · {target.block_title}
             </h4>
             <ClipEditPanel
-              key={target.block_id} // MF-I2: rascunho por cena; trocar de cena recomeça do que está gravado nela
+              key={`${target.block_id}:${target.edit?.id ?? "default"}`} // Cena ou revisão nova: reabre os valores salvos.
               projectId={projectId}
               clip={target}
               timelineSha256={data.timeline_sha256}
@@ -851,6 +851,7 @@ function AuthoredClipRow({
           <p className="small" data-testid="clip-durations">
             planejada {secs(clip.planned_duration_us)} · clipe {clip.clip_duration_us != null ? secs(clip.clip_duration_us) : "—"} · montada {secs(clip.montage_duration_us ?? clip.planned_duration_us)}
             {clip.edit && (clip.edit.gain_db ?? 0) !== 0 && ` · volume ${clip.gain_applied ? "" : "(sem efeito) "}${(clip.edit.gain_db ?? 0) > 0 ? "+" : ""}${String(clip.edit.gain_db).replace(".", ",")} dB`}
+            {clip.edit?.audio_shift_us !== undefined && clip.edit.audio_shift_us !== 0 && ` · sincronia ${clip.edit.audio_shift_us / 1000} ms`}
           </p>
         )}
         {video && (

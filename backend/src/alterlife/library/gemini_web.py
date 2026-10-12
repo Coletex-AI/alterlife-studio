@@ -34,6 +34,7 @@ from .images import inspect_image
 
 SHEETS_PATH = "/api/gemini-web/fichas"
 VARIATION_PATH = "/api/gemini-web/variacoes"
+REDO_VIEW_PATH = "/api/gemini-web/refazer-vista"
 BRIDGE_PREFIX = "/api/ponte/gemini"
 MAX_IMAGE_BYTES = candidates.MAX_IMAGE_BYTES
 # Referência em base64 dentro do JSON da tela: 4/3 do arquivo e folga para os textos.
@@ -111,6 +112,11 @@ EXPRESSION_FOLLOW_UP = (
 )
 # Segunda chance de uma vista avulsa que saiu igual à frente (no máximo 1): ângulo ainda mais forte.
 STRONGER_ANGLE = "A imagem anterior saiu quase igual à frente; gire o corpo muito mais, sem repetir aquela pose."
+STRONGER_IDENTITY = (
+    "A vista anterior mudou a identidade. Use a frente anexada como referência do MESMO personagem: "
+    "preserve formato do rosto, pele e sua textura, olhos, sobrancelhas, nariz, bigode, cabelo, "
+    "cores, proporções, roupa e acessórios; mude somente a vista ou expressão pedida."
+)
 ASPECT_WORDS = {"9:16": "vertical 9:16", "1:1": "quadrado 1:1", "16:9": "horizontal 16:9"}
 # Seletor de modelo do Gemini logado (telas de Coletex, 11/10/2026) e nível de detalhe. Padrão da ficha: 3.8 Flash Máx.
 LEVELS = {"min": "Mín.", "medio": "Médio", "max": "Máx."}
@@ -204,6 +210,12 @@ class VariationCreate(BaseModel):
     comment: str = Field(min_length=1, max_length=1000)
 
 
+class ViewRedo(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    candidate_id: str = Field(min_length=1)
+    view: str = Field(min_length=1)
+
+
 def _decode_reference(payload: str) -> bytes:
     if payload.startswith("data:"):
         payload = payload.split(",", 1)[-1]
@@ -220,14 +232,14 @@ def _insert_sheet(
     db: Database, root: Path, *, name: str, kind: str, style: str, description: str, reference: bytes | None,
     reference_note: str, variation_of: str | None, project_id: str | None, actor: str, views: list[str] | None = None,
     model: str = DEFAULT_MODEL, level: str = DEFAULT_LEVEL, conversation: sqlite3.Row | None = None,
-    adjustment: str | None = None,
+    adjustment: str | None = None, redo_view: str | None = None,
 ) -> dict[str, Any]:  # fmt: skip
     info = inspect_image(reference) if reference is not None else None
     style = visual_style(style)
     if not style:
         raise _fail("Informe uma descrição visual de estilo, sem notas internas.")
     known = [v for v, _t, _a in VIEWS]
-    if views is not None and (not set(views) <= set(known) or "frente" not in views):
+    if views is not None and (not set(views) <= set(known) or ("frente" not in views and not redo_view)):
         raise _fail(f"Vistas devem incluir a frente e vir de: {', '.join(known)}.")
     wanted = DEFAULT_VIEWS if views is None else views
     chosen = [(v, a) for v, _t, a in VIEWS if v in wanted]
@@ -255,25 +267,32 @@ def _insert_sheet(
     now = utc_now()
     try:
         with db.transaction() as conn:
+            if redo_view and conversation is not None and conn.execute(
+                "SELECT 1 FROM gemini_web_sheets WHERE conversation_key = ? AND state = 'queued'",
+                (conversation["conversation_key"],),
+            ).fetchone():
+                raise _fail("Esta conversa já tem um pedido em andamento; aguarde ou cancele.")
             conn.execute(
                 "INSERT INTO gemini_web_sheets (id, name, kind, style, description, reference_file, reference_sha256, "
                 "reference_note, variation_of, suggested_project_id, requested_by, created_at, "
-                "conversation_key, conversation_url, conversation_images) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "conversation_key, conversation_url, conversation_images, redo_view) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (sheet_id, name, kind, style, description, ref_name,
                  hashlib.sha256(reference).hexdigest() if reference is not None else "",
                  reference_note or None, variation_of, project_id, actor, now,
                  conversation["conversation_key"] if conversation else sheet_id,
                  conversation["conversation_url"] if conversation else None,
-                 conversation["conversation_images"] if conversation else 0),
+                 conversation["conversation_images"] if conversation else 0, redo_view),
             )  # fmt: skip
             for position, ((view, aspect), prompt) in enumerate(zip(chosen, prompts, strict=True)):
                 conn.execute(
                     "INSERT INTO gemini_web_requests (id, sheet_id, position, view, prompt, uses_front, model, level, "
                     "aspect) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
                     (str(uuid.uuid4()), sheet_id, position, view, prompt,
-                     0 if view == "frente" else 1, model, level, aspect),
+                     0 if view == "frente" or redo_view else 1, model, level, aspect),
                 )  # fmt: skip
+            if redo_view:
+                conn.execute("UPDATE gemini_web_requests SET recover_identity = 1 WHERE sheet_id = ?", (sheet_id,))
             return _sheet_view(conn, _sheet_row(conn, sheet_id))
     except BaseException:
         for item in folder.iterdir():
@@ -321,6 +340,34 @@ def create_variation(
     return sheet
 
 
+def redo_candidate_view(db: Database, root: Path, candidates_root: Path, data: ViewRedo, actor: str) -> dict:
+    """Uma vista nova na conversa original; nenhuma frente nova nem alteração do candidato existente."""
+    with db.read() as conn:
+        row = candidates._row(conn, data.candidate_id)
+        if row["origin"] != "gemini-web" or row["kind"] != "character":
+            raise _fail("Refazer vista exige uma ficha de personagem Gemini web.")
+        if row["state"] in ("rejected", "withdrawn"):
+            raise _fail("Esta ficha foi recusada ou retirada.")
+        views = json.loads(row["views_json"])
+        if data.view in ("frente", "folha") or not any(v["view"] == data.view for v in views):
+            raise _fail("Escolha uma vista existente, exceto frente e folha.")
+        if data.view not in {v for v, _, _ in VIEWS}:
+            raise _fail("Esta vista não tem um prompt de refação.")
+        front = next((v for v in views if v["view"] == "frente"), None)
+        conversation = conn.execute(
+            "SELECT * FROM gemini_web_sheets WHERE candidate_id = ?", (row["id"],)
+        ).fetchone()
+        if front is None or conversation is None or not conversation["conversation_url"]:
+            raise _fail("A ficha precisa da frente e da conversa original guardadas.")
+    reference = safe_join(candidates_root / row["id"], front["file"]).read_bytes()
+    return _insert_sheet(
+        db, root, name=row["name"], kind=row["kind"], style=row["style"], description=row["identity_spec"],
+        reference=reference, reference_note="Frente da ficha original; refação de uma vista",
+        variation_of=row["id"], project_id=row["suggested_project_id"], actor=actor, views=[data.view],
+        conversation=conversation, redo_view=data.view,
+    )
+
+
 def cancel_sheet(db: Database, sheet_id: str) -> dict[str, Any]:
     """Cancela o que ainda não saiu. Um pedido em envio termina (a extensão já está nele); o resultado é guardado."""
     with db.transaction() as conn:
@@ -359,6 +406,7 @@ def _sheet_view(conn: sqlite3.Connection, sheet: sqlite3.Row) -> dict[str, Any]:
             {"id": r["id"], "view": r["view"], "label": candidates.view_label(r["view"]),
              "state": "refused" if r["policy_refusal"] else "review" if r["needs_review"] else r["state"],
              "prompt": r["prompt"], "pose_similarity": r["pose_similarity"],
+             "identity_scores": json.loads(r["identity_scores_json"]),
              "refusal_text": r["refusal_text"], "prompt_history": json.loads(r["prompt_history_json"]),
              "conversation_url": r["conversation_url"],
              "attempts": r["attempts"], "account": r["account"], "duration_ms": r["duration_ms"],
@@ -445,7 +493,9 @@ def _reference(root: Path, sheet: sqlite3.Row, front: sqlite3.Row | None) -> lis
 
 def _task_content(conn: sqlite3.Connection, root: Path, sheet: sqlite3.Row, row: sqlite3.Row,
                   recover: bool = False) -> dict[str, Any]:
-    url = sheet["conversation_url"] if sheet["conversation_images"] < MAX_CONVERSATION_IMAGES else None
+    url = sheet["conversation_url"] if (
+        sheet["conversation_images"] < MAX_CONVERSATION_IMAGES or row["identity_retry"] or sheet["redo_view"]
+    ) else None
     identity_ref = bool(row["uses_front"] or sheet["variation_of"])
     recover = identity_ref and (recover or bool(row["recover_identity"]) or not url)
     if sheet["variation_of"] and url:
@@ -500,8 +550,9 @@ def next_task(db: Database, root: Path, link_id: str) -> dict[str, Any]:
                     "retry_after_s": int(remaining) + 1,
                 }
         # Uma ficha fica no navegador que a começou (Coletex, 12/10: Edge e Chrome escutando, as vistas do Maracujá
-        # pularam de navegador e cada uma abriu conversa nova, perdendo a do personagem). Dono = o navegador da 1ª
-        # imagem pronta da ficha; outro só assume se o dono sumiu (sem batimento há OWNER_GONE_MINUTES).
+        # pularam de navegador e cada uma abriu conversa nova, perdendo a do personagem). Dono = o navegador da última
+        # imagem pronta da conversa (ficha e refações de vista); outro assume se ele sumiu ou deixou de atender Gemini.
+        # Uma transferência fica válida.
         gone = (now - timedelta(minutes=OWNER_GONE_MINUTES)).isoformat(timespec="milliseconds").replace("+00:00", "Z")
         row = conn.execute(
             "SELECT r.* FROM gemini_web_requests r JOIN gemini_web_sheets s ON s.id = r.sheet_id "
@@ -509,8 +560,10 @@ def next_task(db: Database, root: Path, link_id: str) -> dict[str, Any]:
             "  SELECT 1 FROM gemini_web_requests f WHERE f.sheet_id = r.sheet_id AND f.view = 'frente' AND f.state = 'done')) "
             "AND NOT EXISTS ("
             "  SELECT 1 FROM bridge_links b WHERE b.id = (SELECT d.link_id FROM gemini_web_requests d "
-            "    WHERE d.sheet_id = r.sheet_id AND d.state = 'done' AND d.link_id IS NOT NULL ORDER BY d.finished_at LIMIT 1) "
-            "  AND b.id != ? AND b.revoked_at IS NULL AND b.last_seen_at >= ?) "
+            "    JOIN gemini_web_sheets ds ON ds.id = d.sheet_id "
+            "    WHERE ds.conversation_key = s.conversation_key AND d.state = 'done' AND d.link_id IS NOT NULL "
+            "    ORDER BY d.finished_at DESC, d.position DESC LIMIT 1) "
+            "  AND b.id != ? AND b.role IN ('gemini', 'both') AND b.revoked_at IS NULL AND b.last_seen_at >= ?) "
             "ORDER BY s.created_at, s.id, r.position LIMIT 1",
             (link_id, gone),
         ).fetchone()  # fmt: skip
@@ -585,7 +638,7 @@ def revise_prompt(db: Database, request_id: str, data: PromptRevision) -> dict[s
             raise _fail("Este texto já foi recusado. Revise o prompt antes de reenviar.")
         history.append({"prompt": row["prompt"], "refusal_text": row["refusal_text"], "at": utc_now()})
         conn.execute(
-            "UPDATE gemini_web_requests SET prompt = ?, prompt_history_json = ?, recover_identity = ?, "
+            "UPDATE gemini_web_requests SET prompt = ?, prompt_history_json = ?, recover_identity = ?, identity_retry = 0, "
             "state = 'queued', policy_refusal = 0, needs_review = 0, attempts = 0, link_id = NULL, finished_at = NULL, "
             "last_error = NULL WHERE id = ?",
             (data.prompt, json.dumps(history, ensure_ascii=False), int(data.recover_identity), request_id),
@@ -702,7 +755,12 @@ def _front_bytes(root: Path, conn: sqlite3.Connection, sheet_id: str) -> bytes |
         "SELECT result_file FROM gemini_web_requests WHERE sheet_id = ? AND view = 'frente' AND state = 'done'",
         (sheet_id,),
     ).fetchone()
-    return safe_join(root / sheet_id, front["result_file"]).read_bytes() if front and front["result_file"] else None
+    if front and front["result_file"]:
+        return safe_join(root / sheet_id, front["result_file"]).read_bytes()
+    sheet = _sheet_row(conn, sheet_id)
+    if sheet["redo_view"]:
+        return safe_join(root / sheet_id, sheet["reference_file"]).read_bytes()
+    return None
 
 
 def _check_view(root: Path, conn: sqlite3.Connection, row: sqlite3.Row, body: bytes) -> tuple[str | None, float | None,
@@ -727,6 +785,29 @@ def _check_view(root: Path, conn: sqlite3.Connection, row: sqlite3.Row, body: by
         repeated, fraction = vistas.vista_repetida(front, body)
         return ("vista repetida" if repeated else None), fraction, []
     return None, None, []
+
+
+def _check_identity(root: Path, conn: sqlite3.Connection, row: sqlite3.Row, body: bytes,
+                    crops: list[vistas.Recorte]) -> tuple[str | None, dict[str, float | None]]:
+    sheet = _sheet_row(conn, row["sheet_id"])
+    if row["view"] == "frente" or sheet["kind"] != "character":
+        return None, {}
+    front = _front_bytes(root, conn, row["sheet_id"])
+    if front is None:
+        return "identidade: frente indisponível para comparação", {}
+    checks = [(crop.vista, crop.png) for crop in crops] if crops else [(row["view"], body)]
+    scores = {}
+    problems = []
+    for view, image in checks:
+        try:
+            matches, score = vistas.identidade_confere(front, image, view)
+        except ValueError:
+            matches, score = False, None
+        scores[view] = score
+        if not matches:
+            detail = f"{score:.4f}" if score is not None else "sem evidência visual suficiente"
+            problems.append(f"{candidates.view_label(view)} ({detail})")
+    return ("identidade divergente: " + ", ".join(problems) if problems else None), scores
 
 
 def _header(request: Request, name: str) -> str:
@@ -777,11 +858,14 @@ def store_result(db: Database, root: Path, candidates_root: Path, link_id: str, 
         report_failure(db, link_id, request_id, Failure(kind="erro", message=message, account=account,
                                                          duration_ms=duration))  # fmt: skip
         raise _fail(f"{message}; o pedido volta à fila.", "gemini_web_wrong_aspect")
-    name = f"{row['position'] + 1:02d}-{row['view']}{info.extension}"
+    suffix = f"-tentativa-{row['attempts']}" if row["identity_retry"] or STRONGER_ANGLE in row["prompt"] else ""
+    name = f"{row['position'] + 1:02d}-{row['view']}{suffix}{info.extension}"
     (root / row["sheet_id"]).mkdir(parents=True, exist_ok=True)
     (root / row["sheet_id"] / name).write_bytes(body)
     with db.read() as conn:
         problem, similarity, crops = _check_view(root, conn, row, body)
+        identity_problem, identity_scores = _check_identity(root, conn, row, body, crops) if problem is None else (None, {})
+        problem = problem or identity_problem
     for crop in crops:
         (root / row["sheet_id"] / f"{row['position'] + 1:02d}-folha-{crop.vista}.png").write_bytes(crop.png)
     with db.transaction() as conn:
@@ -793,22 +877,33 @@ def store_result(db: Database, root: Path, candidates_root: Path, link_id: str, 
             (url, count, sheet["conversation_key"]),
         )
         conn.execute("UPDATE gemini_web_requests SET conversation_url = ? WHERE id = ?", (url, request_id))
+        conn.execute("UPDATE gemini_web_requests SET identity_scores_json = ? WHERE id = ?",
+                     (json.dumps(identity_scores), request_id))
         if problem is not None:
-            retry = problem == "vista repetida" and STRONGER_ANGLE not in row["prompt"]
+            identity_failure = problem.startswith("identidade")
+            retry = (identity_failure and not row["identity_retry"]) or (
+                problem == "vista repetida" and STRONGER_ANGLE not in row["prompt"]
+            )
             if retry:
-                # Uma segunda chance, com o ângulo mais forte, na mesma conversa (a imagem recusada fica guardada).
+                # Uma segunda chance na mesma conversa; identidade reanexa a frente e reforça os traços.
                 history = json.loads(row["prompt_history_json"])
                 history.append({"prompt": row["prompt"], "refusal_text": None, "at": utc_now(),
-                                "motivo": f"vista repetida (semelhança {similarity:.2f}); arquivo {name}"})
+                                "motivo": f"{problem}; arquivo {name}", "identity_scores": identity_scores})
+                reinforcement = (
+                    f"{STRONGER_IDENTITY} Traços deste personagem: {sheet['description']}."
+                    if identity_failure else STRONGER_ANGLE
+                )
                 conn.execute(
                     "UPDATE gemini_web_requests SET state = 'queued', link_id = NULL, finished_at = ?, prompt = ?, "
-                    "prompt_history_json = ?, pose_similarity = ?, last_error = ? WHERE id = ?",
-                    (utc_now(), f"{STRONGER_ANGLE} {row['prompt']}", json.dumps(history, ensure_ascii=False),
-                     similarity, f"vista repetida (semelhança {similarity:.2f}); pedindo de novo com o ângulo mais forte",
-                     request_id),
+                    "prompt_history_json = ?, pose_similarity = ?, last_error = ?, recover_identity = ?, "
+                    "identity_retry = ?, result_file = ? WHERE id = ?",
+                    (utc_now(), f"{reinforcement} {row['prompt']}",
+                     json.dumps(history, ensure_ascii=False), similarity, f"{problem}; pedindo uma vez de novo",
+                     int(identity_failure or row["recover_identity"]), int(identity_failure or row["identity_retry"]),
+                     name, request_id),
                 )  # fmt: skip
                 return {"state": "retry", "sha256": digest, "width": info.width, "height": info.height,
-                        "candidate_id": None, "message": "vista igual à frente; vou pedir de novo com o ângulo mais forte"}  # fmt: skip
+                        "candidate_id": None, "message": f"{problem}; vou pedir uma vez de novo"}
             if problem == "vista repetida":
                 problem = f"a vista saiu igual à frente duas vezes (semelhança {similarity:.2f})"
             _park(conn, row, problem, result_file=name, similarity=similarity)
@@ -871,7 +966,8 @@ def _finish_sheet(db: Database, root: Path, candidates_root: Path, sheet_id: str
                                                    "proporcao": r["aspect"]},
                       "lido": {"modelo": r["mode_label"], "nivel": r["level_seen"], "proporcao": r["aspect_seen"]},
                       "sha256": r["result_sha256"], "prompt": r["prompt"], "conversa": r["conversation_url"],
-                      "historico_prompt": json.loads(r["prompt_history_json"])})  # fmt: skip
+                      "historico_prompt": json.loads(r["prompt_history_json"]),
+                      "identidade": json.loads(r["identity_scores_json"])})  # fmt: skip
     modes = sorted({f"{r['mode_label'] or r['model']} {r['level_seen'] or LEVELS[r['level']]}" for r in rows})
     candidate = {
         "id": f"gemini-web-{sheet_id}", "origem": "gemini-web", "tipo": sheet["kind"], "estilo": sheet["style"],
@@ -883,6 +979,24 @@ def _finish_sheet(db: Database, root: Path, candidates_root: Path, sheet_id: str
         "vistas": views, "gemini_web": {"lote": sheet_id, "conversa": sheet["conversation_url"], "pedidos": trail},
         "variacao_de": sheet["variation_of"], "projeto_id": sheet["suggested_project_id"],
     }  # fmt: skip
+    if sheet["redo_view"]:
+        with db.read() as conn:
+            original = candidates._row(conn, sheet["variation_of"])
+        # Copia os bytes e prompts das outras vistas; não as regenera nem herda decisões.
+        for view in json.loads(original["views_json"]):
+            if view["view"] == sheet["redo_view"]:
+                continue
+            filename = "original-" + view["file"]
+            data = safe_join(candidates_root / original["id"], view["file"]).read_bytes()
+            files[filename] = base64.b64encode(data).decode()
+            views.append({"vista": view["view"], "arquivo": filename, "sha256": view["sha256"],
+                          "prompt": view["prompt"], "seed": view["seed"]})
+        candidate["prompt"] = original["prompt"]
+        candidate["aparencia"] = original["style_spec"]
+        candidate["gemini_web"]["refeita"] = sheet["redo_view"]
+        candidate["gemini_web"]["origem"] = {
+            "id": original["external_id"], "modelo": original["model"], "licenca": original["license"],
+        }
     package = {"schema": candidates.SCHEMA, "candidate": candidate, "files": files}
     try:
         result = candidates.submit(
@@ -963,6 +1077,11 @@ def register_routes(app, settings, db: Database, linked) -> None:
     def variation(body: VariationCreate) -> dict:
         human()
         return create_variation(db, root, candidates_root, body, settings.reviewer_name)
+
+    @app.post(REDO_VIEW_PATH, tags=["biblioteca"], status_code=201, operation_id="gemini_web_redo_view")
+    def redo_view(body: ViewRedo) -> dict:
+        human()
+        return redo_candidate_view(db, root, candidates_root, body, settings.reviewer_name)
 
     @app.post(BRIDGE_PREFIX + "/proxima", tags=["ponte da extensão"], operation_id="bridge_gemini_next")
     def bridge_next(request: Request) -> dict:

@@ -19,6 +19,7 @@ const CHECKS: { key: keyof MotionChecks; label: string }[] = [
   { key: "full_body", label: "Corpo inteiro visível (cabeça aos pés)" },
   { key: "single_person", label: "Uma pessoa só" },
   { key: "no_cuts", label: "Sem cortes (performance contínua)" },
+  { key: "anonymous_person", label: "Pessoa anônima (não é figura pública)" },
 ];
 
 export function MotionUsable({ motion }: { motion: MotionView }) {

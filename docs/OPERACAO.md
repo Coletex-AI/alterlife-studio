@@ -1211,6 +1211,11 @@ de cada revisão).
    Flow Omni: **todo o trecho escolhido**, ao menos 4 s,
    até o limite existente de 180 s do banco; dividido em partes de até 10 s. Cortes antigos de 3 s continuam
    válidos no percurso manual anterior, mas não entram na troca.
+   **T60 (banco v61):** o Flow Omni exige a conferência **Pessoa anônima (não é figura pública)**; sem ela,
+   ou marcada como figura pública, o backend recusa o pedido e o Novo vídeo mostra o motivo. A conferência fica
+   no banco de movimentos e pode ser feita no próprio Novo vídeo. A migração **0061** usa a lista inicial T61:
+   84 anônimas, 16 riscos de figura pública/marca e 26 dúvidas, estas ainda não conferidas; novas importações
+   também ficam não conferidas. A classificação visual não comprova aceitação/recusa do provedor.
 2. O primeiro personagem é o influencer do post; pode adicionar mais dois, todos com **ficha aprovada em vigor**,
    sem fontes alteradas. Preencha **quem trocar** para cada um (ex.: “o homem de terno verde”).
    Imagem-mestra e vistas vêm da revisão aprovada; o limite do Genjutsu é **8 imagens no pedido inteiro**, não 8
@@ -1268,10 +1273,22 @@ Na pausa de gerações/gasto, use **somente simulado**: chave ou confirmação d
   **número de trechos × 20 créditos**, editável e **não confirmada**. Pedido congela a estimativa;
   novas tarifas só afetam novas intenções. Humano digita o total de créditos, não valor USD.
   Antes do clique, a ponte recusa custo indicado acima do confirmado por trecho. Registros não auditam saldo/débito.
+- **Emenda inteligente (T60):** o orçamento mostra os pontos antes da confirmação; pacote/pedido usam o mesmo plano.
+  Escolhe todas as emendas juntas no vídeo-fonte, a cada 0,2 s: prefere rosto frontal nítido nos 2 s anteriores,
+  depois no quadro imediatamente anterior à emenda, depois nitidez e pontos mais tardios. Trechos antes do último
+  ficam entre **7 e 10 s**; o último entre **4 e 10 s**. Exceção inevitável: cortes maiores que 10 e menores que
+  11 s não comportam 7 + 4; nesses casos todos ficam entre 4 e 10 s. Mantém o menor número de envios e o preço.
+  `emendas.json` registra medidas/candidatos; sem rosto elegível, a emenda fica marcada para revisão humana.
+- **Mínimo documentado:** **4 s é o piso conservador do Estúdio**, não um mínimo de edição certificado pelo Flow.
+  A [ajuda oficial de edição](https://support.google.com/flow/answer/16935718?hl=en) publica apenas **até 10 s**.
+  O [registro local de geração Omni](planejamento/fila-video-flow-proposta-2026-10-03.md#2-o-que-a-investigação-no-flow-real-mostrou-sobre-vídeo-entrega-claude-flow)
+  documenta geração de 4 s, não medição do mínimo de edição. Nenhum ensaio pago foi feito na T60; nenhum trecho,
+  inclusive o resto final, é enviado abaixo desse piso. Antes, o corte fixo podia deixar restos como 1,24 s.
 - Trechos `segment-NNN/source.mp4`, `package.json` e `prompt.txt`, com hashes das fontes/referências. Do 2º em diante,
   acrescenta `continuity.png`: candidato dos **últimos 2 s** do MP4 anterior, amostrados a cada 0,2 s;
   OpenCV Haar frontal detecta rosto e a variância do Laplaciano **no rosto** mede nitidez (mínimo 25).
-  Escolhe o mais nítido; empate favorece o mais próximo do fim. Sem candidato elegível, para sem enviar o próximo.
+  Escolhe o mais nítido; empate favorece o mais próximo do fim. Sem rosto frontal nítido, usa o quadro inteiro mais
+  nítido e marca **“continuidade sem rosto de frente; confira a emenda”**; sem quadro legível, para sem enviar o próximo.
   Detector é heurístico: não certifica identidade, pessoa correta em multidão, perfil/oclusão ou fidelidade artística.
 - Extensão vinculada, mesma vez global: pacotes e trocas não enviam concorrentemente. Na **caixa normal**,
   sobe MP4 e depois **uma imagem por vez**, pelo caminho existente **Adicionar elementos → Enviar mídia**.
@@ -1285,8 +1302,12 @@ Na pausa de gerações/gasto, use **somente simulado**: chave ou confirmação d
   A página pode agrupá-los por tipo: após conferir a correspondência exata, a extensão normaliza o recibo
   à ordem lógica do pacote. Download pelo menu **720p Tamanho original**; Estúdio mede tipo/resolução/duração
   do MP4 e costura com FFmpeg.
-  `seams.json` e cartão mostram emendas (10 s, 20 s…); são **cortes secos**, não promessa de costura invisível.
-  Áudio final é o da fonte escolhida, quando solicitado. Resultado permanece **candidato**.
+  `seams.json` e cartão mostram os pontos de emenda escolhidos. Novos resultados usam **crossfade de 6 quadros**
+  (0,24 s a 25 qps), centrado na emenda, com 3 quadros congelados por lado para compensar a sobreposição.
+  `format=yuv420p` precede o `xfade`; duração e posição dos quadros fora da janela são preservadas.
+  Não promete costura invisível nem corrige mudança de identidade. Resultados antigos não são recodificados.
+  **Ver de 1 s antes** pula e toca resultado e original juntos; o original inclui o deslocamento do início do corte.
+  Áudio final é o da fonte escolhida, quando solicitado, sem deslocamento pela emenda. Resultado permanece **candidato**.
 - Compositor/anexos/consentimento e menu/lista conferidos nas inspeções de 10–11/10 feitas **por Coletex**,
   sem abrir Flow nesta entrega. Leitura real da .35: Vídeo, Elementos, 9:16, ×1, Omni 1.1 Flash,
   720p, 10 s pelo gatilho e 20 créditos no link próprio; toggles `button[role=radio][aria-checked]`.
@@ -1403,18 +1424,31 @@ pasta autorizada (`[importacao] movimentos_mcp`) e cria rascunho de post; “só
   que ela usa mudou depois"*.
 - O nome gravado nas decisões é o do usuário do Windows; troque em `alterlife.toml` (`[revisor] nome`).
 
-### Para aprovar: caixa única de decisões (T38, T42)
+### Para aprovar: caixa única e aprovação em lote (T38, T42, U08)
 
 **Para aprovar**, no menu principal, junta o que está parado esperando uma decisão, em todos os projetos. O topo de
 todas as páginas mostra o contador **Para aprovar (N)** (ou **Nada para aprovar**), que leva direto à lista e é relido
-a cada troca de página. Cada linha diz o que é, projeto e episódio, desde quando, quem pediu e **quem decide**.
+a cada troca de página. Cada cartão diz o que é, projeto e episódio, desde quando, quem pediu e **quem decide**.
 
-- **Ficha de influencer e as fontes dela** (“Cadastro de Jonny”, “Aparência de Jonny”, “Imagem de Jonny”, “Ficha de
-  Jonny”): **Aprovar** e **Recusar** na própria linha, com miniatura quando há imagem. As fontes sem decisão vêm antes
-  da ficha, e a ficha mostra “Aprove antes: …” até elas serem aprovadas; o que falta na própria ficha (campos,
-  imagem-mestra, fontes trocadas) aparece na linha, com **Abrir ficha**. Recusar pede confirmação. Depois de decidir,
-  um aviso diz o que foi aprovado ou recusado e o item sai da lista. A tela usa as rotas de decisão que já existem,
-  com a revisão exata lida na caixa.
+- **Biblioteca e fichas de influencer:** referências são agrupadas pelo item e tipo, por exemplo
+  **Jonny — 5 referências novas**, com miniaturas de 200 × 200 px que abrem o visualizador ao clicar.
+  Cadastro, aparência e ficha ficam separados: aprovar referências nunca aprova a ficha por arrasto.
+  As fontes sem decisão vêm antes da ficha, que mostra **Aprove antes: …**; campos ausentes, imagem-mestra e
+  fontes trocadas continuam bloqueando a ficha, com **Abrir ficha** para completar.
+- **Aprovar as 5:** percorra as miniaturas e descrições do grupo e marque **Conferi os 5 itens disponíveis
+  para aprovar**. A confirmação só libera depois que todos os cartões elegíveis foram apresentados na janela
+  e suas imagens carregaram. Itens bloqueados não entram; o botão informa o número elegível.
+  O lote chama sequencialmente as rotas individuais existentes com as revisões exatas conferidas.
+  Referência nova ou revisão nova recebida durante o lote não entra nele. Atualização que muda o conjunto
+  exige nova conferência. Cada aprovação mantém seu registro individual; falhas aparecem no cartão com o
+  motivo, sem desfazer as demais. Não existe rota de aprovação em lote nem permissão nova para agente.
+- **Aprovar/Recusar individual:** continua disponível. Com o cartão ou um botão dele focado por **Tab**,
+  **A** aprova e **R** pede confirmação de recusa. Os atalhos não atuam em campos de formulário, diálogos,
+  combinações Ctrl/Alt/Meta ou repetição de tecla. Arquivar item de teste mantém sua confirmação específica.
+- **Candidatos:** **Conferir candidato** abre identidade, estilo, proveniência/licença e todas as vistas
+  dentro da caixa. Escolha a Biblioteca de destino e confirme a ficha e as vistas carregadas/apresentadas;
+  **Aprovar candidato e N vistas** usa a rota humana existente, com decisões individuais do cadastro e de
+  cada referência no histórico. **Recusar** pede confirmação. A página de Personagens novos não foi alterada.
 - **Demais itens:** **Abrir** leva à tela onde a decisão é tomada (valor de gasto, URL, agenda, Esteira, Fila etc.).
 - **Aprovado hoje:** o que foi aprovado, recusado ou teve a aprovação retirada hoje (Brasília), aqui ou em outra tela,
   com hora, nome claro, projeto e quem decidiu.
@@ -1431,8 +1465,11 @@ Abrir a caixa não grava nada (nem cria o banco do Laboratório). O filtro separ
 
 Fontes:
 
-- **Influencer:** fichas de influencer em rascunho (revisão mais nova) e as fontes da Biblioteca que elas apontam,
-  ainda sem decisão. Itens da Biblioteca que nenhuma ficha aponta não entram.
+- **Biblioteca:** cadastros, aparências e referências em rascunho, a revisar ou desatualizados, mesmo sem ficha
+  de influencer ou com a ficha já aprovada. Fontes listadas pela ficha não são duplicadas. Arquivos de imagem
+  indisponíveis ficam explícitos e não entram no lote.
+- **Influencer:** fichas de influencer em rascunho (revisão mais nova) e as fontes ainda sem decisão que elas apontam.
+- **Personagens novos:** candidatos pendentes, com conferência e decisão humana na própria caixa.
 - **Esteira:** a espera do último checkpoint (quadros A, vídeos, pronto para postar, ou outra parada com o motivo),
   inclusive a edição que mudou depois do “pronto para postar”. Abre a Esteira.
 - **Publicação:** ficha em rascunho a marcar pronta; post sem URL; post dos últimos 30 dias sem leitura de números há
@@ -1826,7 +1863,7 @@ Agente usa `POST /api/candidatos/{id}/retirar`, corpo `{"reason":"motivo"}`, com
 em `X-Alterlife-Agente`, exatamente o `submitted_by` do envio. A API confere nome **e** tipo na transação;
 não pode retirar envio de outro remetente nem candidato aprovado, recusado ou com variação pedida.
 
-### Gerar ficha pelo Gemini web (X02, banco v59)
+### Gerar ficha pelo Gemini web (X02/X03, banco v60)
 
 **Gerar ficha pelo Gemini** pede nome, tipo, estilo, descrição e uma referência externa de estilo **opcional**.
 Mostra os **prompts finais antes de pôr na fila**, já sem notas internas de elenco/ficha/lote.
@@ -1839,6 +1876,10 @@ referência, não menciona anexo. As demais vistas seguem na conversa guardada n
 mesma conversa giravam só ~20°. A folha 16:9, testada por Coletex, deu 3/4, perfil e costas de verdade. A
 proporção vale pelo **botão Proporção**: escrever "16:9" no texto não muda o formato. O Estúdio recorta a folha
 pelas faixas brancas entre as figuras; o candidato recebe a folha inteira e os recortes 3/4, perfil e costas.
+A margem horizontal de cada recorte termina, no máximo, no meio do vão até a figura vizinha; sombras ligadas
+têm vão zero, sem expandir a caixa para dentro da outra figura. Dividir no vale da sombra exige um corpo em cada
+lado, com pelo menos metade da altura das figuras: três corpos ligados pela sombra são recusados (achei 3), não
+viram quatro vistas com um “perfil” só de chão.
 Vistas avulsas (`views` com `tres-quartos`, `perfil`, `costas`) ficam como reserva. A folha sai no modelo pedido e, em seguida, a extensão faz
 **⋯ → Refazer com o Pro** na mesma resposta, depois de conferir a proporção no botão. O Pro não gera do zero no
 Gemini web, só refaz um resultado. Coletex comparou os dois: o Pro deu 3/4 com pose própria, perfil limpo e costas
@@ -1850,11 +1891,21 @@ nos passos.
 - folha sem exatamente 4 figuras, ou com um recorte igual à frente → **parado: conferir**;
 - vista avulsa igual à frente (semelhança de pose ≥ 0,12; a 3/4 repetida mediu 0,29, a de 20° 0,23, os recortes
   da folha ≤ 0,05) → pede **uma vez** de novo com o ângulo mais forte; na segunda, **parado: conferir**;
+- identidade de personagem divergente da frente, inclusive nos quatro recortes da folha → **uma** nova tentativa
+  na mesma conversa, com a frente anexada e os traços da descrição reforçados; nova divergência → **parado: conferir**,
+  sem criar candidato. Pontuações ficam no pedido, no histórico e na proveniência.
 - download que falha depois de gerar → a extensão tenta **só o download** mais uma vez, com o endereço atual da
   imagem; se falhar, **parado: conferir** com a conversa guardada. **Falha de download nunca gera de novo.**
 
 "Parado: conferir" mostra a imagem recebida e o motivo; Coletex revisa o texto e escolhe **Pedir de novo com
 este texto**, ou cancela.
+
+**Identidade X03:** correspondências locais SIFT da região superior da figura, sem exigir pose igual.
+Limites medidos com Maracujá e Valquíria reais: close/expressão ≥ **0,08** (alegria errada **0,0205**;
+controles **0,1342–0,3159**); corpo ≥ **0,01** (controles, incluindo recortes corrigidos, **0,0131–0,1908**).
+Distância de cor HSV/Bhattacharyya ≤ **0,45** evita matches acidentais entre personagens (controles ≤ **0,3316**;
+folhas Maracujá × Valquíria **0,8316–0,8848**). Sem pontos suficientes, pede recuperação e depois conferência.
+É uma heurística calibrada nestas fichas, não prova universal de identidade; costas comparam aparência, não rosto.
 
 **Pré-voo (X02 c1):** todo prompt passa por `library/prevoo.py` ao criar a ficha, ao preparar o envio e ao
 revisar o texto. Recusa nota interna (datas dd/mm, "elenco", siglas de tarefa, caminhos, nomes de arquivo),
@@ -1867,11 +1918,20 @@ não um novo lote de oito vistas. O resultado vira candidato novo de uma vista, 
 `variation_of`; nenhuma aprovação é herdada. A frente é reanexada quando não é o último resultado
 da conversa, para identificar qual imagem editar. Candidatos importados começam a conversa na primeira edição.
 
-A extensão AlterLife Flow (**.45**, escuta ligada) faz uma imagem por vez no `gemini.google.com`.
+**Refazer só esta vista** aparece sob as vistas avulsas de fichas Gemini web, inclusive prontas/aprovadas,
+exceto frente e folha. `POST /api/gemini-web/refazer-vista` recebe `candidate_id` e `view`; só a pessoa pode pedir.
+Usa a conversa guardada e anexa sempre a frente, sem regenerá-la. Outra refação na mesma conversa aguarda a
+atual terminar ou ser cancelada. O resultado é uma **nova ficha completa pendente**, ligada ao original,
+com apenas a vista escolhida trocada; outras imagens e prompts são copiados, não gerados. O original,
+suas decisões e os itens já aprovados na Biblioteca permanecem intactos; nenhuma aprovação é herdada.
+
+A extensão AlterLife Flow (**.51**, escuta ligada) faz uma imagem por vez no `gemini.google.com`.
 Guarda a URL `/u/N/app/<id>` na ficha; continua nela mesmo após reabrir o painel ou trocar a aba.
 Contexto novo só para outro personagem, conversa que falhou ou após **12 imagens**; então a frente
 recupera a identidade com “A imagem anexada é a frente deste personagem, só para manter a identidade; a pose
 e o ângulo pedidos a seguir são outros”.
+Na recuperação automática de identidade e em **Refazer só esta vista**, mantém a conversa original mesmo
+ao atingir 12 imagens; a frente anexada fornece a âncora. A migração **0060** guarda refação e retentativa.
 Modo **Imagens** pelo **+ → Criar imagem**, modelo e nível no seletor
 (padrão **3.8 Flash + Máx.**), proporção no botão **Proporção** (9:16 frente; 16:9 folha; 1:1 close/expressões).
 Anexa a referência por **+ → Enviar arquivos**; colar e soltar são reservas. Sem confirmação do modo,
@@ -1914,6 +1974,44 @@ mostra só a ficha, com o aviso "sem material de análise salvo; ficha feita a p
 tempo nulo aparece como "sem tempo" com o motivo gravado na cena (`motivo_tempo_nulo`), ou "motivo não registrado".
 Filtros da lista: **Sem ficha** e **Origem da ficha** (texto exato de `origem_sessao`; vazio = sem origem).
 API: `GET /api/laboratorio/referencias?origem_ficha=<texto>` e `GET /api/laboratorio/fichas/origens`.
+
+### Analisar este link no Laboratório (L20)
+
+- Selecione uma referência **sem ficha** e clique em **Analisar este link**. Abrir a tela não dispara análise.
+  O progresso usa a fila durável já existente: download → quadros/Whisper → inspeção/síntese → proposta.
+  Recarga preserva o job. Cancelar e retomar usam os controles da tarefa; uma interrupção nunca repete rede sozinha.
+- Pré-requisitos: vTower configurado/detectado, `pesquisa/lab-baixar/baixar.py` no workspace com seus proxies
+  e cookies, FFmpeg/FFprobe e Python com `faster-whisper`. Configure `[ferramentas] laboratorio_python` se necessário.
+  `tvideo_modelo` escolhe o modelo Whisper já presente; execução CPU/int8 e offline, sem baixar modelo.
+  Ferramenta, extração ou ASR com erro interrompem o job, sem ficha fictícia.
+- Download reutiliza o baixador de pesquisa, o vTower e seus cookies/proxies. Sem navegador.
+  Uma chamada por proxy, no máximo três **somente por bloqueio/IP**. Post privado/apagado ou indisponível
+  definitivamente ganha de 403/429: negativa persistida em `<dados>/lab-downloads/<hash-da-url>/download-status.json`,
+  sem nova tentativa pelo botão **ou** por Retomar. Credenciais não aparecem nos resultados.
+- Quadros: primeiro quadro de cada intervalo de **0,2 s**, em resolução original. Segundos vêm do PTS do
+  quadro selecionado, relativos ao primeiro quadro; não de `índice × 0,2`. Duração vem do FFprobe.
+  ASR considera o início da faixa de áudio relativo ao vídeo; palavras/segmentos continuam sendo estimativas do Whisper.
+- O modelo recebe todos os quadros em lotes de folhas numeradas e a transcrição. A rota **Análise de link do
+  Laboratório**, em **Agentes**, começa no Codex da assinatura existente (OMP), sem API paga ou troca silenciosa.
+  Observações/OCR exigem IDs dos quadros daquele lote. A síntese seleciona IDs existentes, não escreve cenas novas.
+  Os segundos e as citações são montados pelo código. Gênero, função dos papéis e mecanismos são `[INFERENCE]`
+  com fontes; ASR não identifica aparência nem vira texto na tela. Trecho sem comprovação fica **não confirmado**.
+  Lacunas visuais vêm delimitadas pelo intervalo medido de cada lote. Desfecho é a última batida observada,
+  mesmo quando não há resolução da relação; não implica final fechado ou consequências posteriores.
+- Ficha sempre **proposta**, sem `revisado_por`/`revisado_em`. Ficha existente desabilita o botão e devolve 409
+  no servidor; uma proposta que surgir durante a análise também é preservada. Ficha e vínculo com material
+  são salvos na mesma transação. `POST /api/laboratorio/fichas/proposta` agora é **somente inserção** (409 se já existe),
+  não um caminho para substituir revisões antigas.
+- Material e proveniência ficam em `<dados>/leituras/link-<referência>-<job>/`: `quadros.json`, quadros,
+  `transcricao.json`, folhas, leituras visuais e `analise.json`. A ficha registra modelo, arquivo e SHA-256.
+  Acesso a imagens continua contido nas evidências da referência; nenhum acesso ao banco de outra instalação.
+- REST: `POST /api/laboratorio/referencias/{id_ou_codigo}/analisar` → 202/job;
+  `GET /api/laboratorio/referencias/{id_ou_codigo}/analise` → job do link/catálogo atual ou null; progresso em `GET /api/jobs/{id}`.
+  A rota de material local permanece uma operação separada, sem salvar ficha.
+
+**Limite de qualidade:** citação válida comprova o vínculo temporal, não a veracidade semântica do modelo.
+OCR em miniaturas e ASR podem errar. Quadros de 0,2 s não provam detalhes intermediários nem cortes exatos;
+cenas são batidas evidenciadas. Compare fontes antes de aceitar qualquer proposta; nenhuma aprovação é automática.
 
 ## 14. Biblioteca de vozes (V05)
 
@@ -2003,6 +2101,35 @@ detector universal de rosto/fonemas; não resolve dublagem diferente, deriva tem
 cortes, oclusão ou múltiplos falantes. Silêncios podem aumentar a correlação, e a boca
 pode antecipar naturalmente o som. O valor é **estimativa pelo envelope**, não parecer
 fonético; a prévia precisa de revisão humana antes de qualquer aplicação em mídia real.
+
+### Medir e corrigir na Montagem (V06)
+
+Na obra autoral, abra **Produção → Montagem → Ajustar corte e volume** da cena.
+Com vídeo aprovado utilizável e **Usar o áudio do clipe**, aparece **Medir sincronia de boca**.
+Marque por arrasto a boca e a região estável do rosto no primeiro quadro; os campos em pixels
+permitem ajuste preciso e uso pelo teclado. Salve ou descarte rascunhos de corte/volume antes.
+
+O Estúdio usa o mesmo método da CLI V05, agora em `alterlife.timeline.lip_sync_measure`.
+Mostra atraso do áudio, correlação, resolução e um MP4 de prévia corrigida.
+Correlação **<0,5**, pico ambíguo, limite da busca, tracking inválido ou metades discordantes:
+**“não deu para medir”**, sem prévia, proposta ou Aplicar. Correlação alta isolada não basta.
+Depois de assistir/ouvir e marcar **Conferi a prévia corrigida**, **Aplicar** cria uma revisão
+do ajuste (`timeline_clip_edits.audio_shift_us`, migração 0061 junto à conferência T60), mantendo corte, volume e fonte.
+Negativo adianta; positivo atrasa. A correção atua dentro do clipe, **antes do corte**;
+preenche silêncio e apara à duração da fonte, sem mover a imagem nem vazar áudio para outra cena.
+
+**Desfazer sincronia** grava outra revisão com deslocamento zero, preservando corte e volume.
+**Voltar ao padrão** desfaz todos os ajustes. O histórico e os bytes aprovados não são apagados.
+Mudança de montagem/resultado entre medir e aplicar recusa a aplicação; meça de novo.
+Prévia e MP4 final usam o deslocamento; o MP4 editado o recebe pela nova montagem.
+Saídas e marcações anteriores deixam de ser atuais pelo snapshot. No pacote CapCut, as fontes
+continuam intactas: `sincronia_audio_ms` em `tempos.csv` e o LEIA-ME instruem o ajuste manual.
+Agente pode medir, mas Aplicar/Desfazer pela REST são ações humanas.
+
+Prova V06 isolada: C02 **83,333 ms atrasado**, correlação **0,8155**; prévia corrigida
+**0 ms residual / 0,8116**. C01: **0,5377**, recusado por metades **−250/+750 ms**.
+C04: recusado por **75/144 quadros inválidos**. ROI manual e limites do método acima continuam válidos.
+
 
 ## 15. Nada escondido: pedidos, galeria e agente (U06)
 

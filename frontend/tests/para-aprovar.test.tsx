@@ -16,7 +16,7 @@ const E = "22222222-2222-2222-2222-222222222222";
 const item = (patch: Partial<PendingItem>): PendingItem => ({
   key: "k", source: "esteira", title: "t", detail: null, project_id: P, project_name: "Herança 7", episode: null,
   since: "2026-10-09T12:00:00Z", requested_by: null, decider: "pessoa", decider_label: "Pessoa (Coletex)",
-  open: "esteira", open_label: "Esteira do episódio", count: null, entity_id: null, thumbnail_asset_id: null,
+  open: "esteira", open_label: "Esteira do episódio", count: null, entity_id: null, entity_name: null, thumbnail_asset_id: null,
   action: null, waits_for: [], blockers: [], ...patch,
 });
 const caixa = (items: PendingItem[], decided_today: DecidedToday[] = []): PendingDecisions => ({
@@ -33,7 +33,7 @@ const box: PendingDecisions = {
 };
 
 // O caso do Jonny: a imagem pendente vem antes da ficha, que espera por ela.
-const jonny = { source: "influencer", project_name: "Influencers", open: "influencer", entity_id: E, open_label: "Ficha de Jonny" } as const;
+const jonny = { source: "influencer", project_name: "Influencers", open: "influencer", entity_id: E, entity_name: "Jonny", open_label: "Ficha de Jonny" } as const;
 const imagem = item({ ...jonny, key: "influencer:img", title: "Imagem de Jonny", detail: "Imagem “frente” · imagem-mestra da ficha", thumbnail_asset_id: "asset-1",
   action: { kind: "biblioteca", subject_type: "library_reference", subject_id: "ref-1", revision: 2 } });
 const ficha = item({ ...jonny, key: "influencer:ficha", title: "Ficha de Jonny", detail: "Ficha de influencer, revisão 1.", thumbnail_asset_id: "asset-1",

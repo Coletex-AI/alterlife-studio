@@ -36,6 +36,7 @@ import type {
 import { useToast } from "../../components/feedback";
 import { Button, Callout, cx, EmptyState } from "../../components/ui";
 import { paths, useLeaveGuard, useNavigation } from "../../navigation";
+import { LinkAnalysis } from "./LinkAnalysis";
 
 // Papéis e cenas vêm de vários formatos de ficha (agente, Gemini, ClaudeOMP/Codex): leitura tolerante.
 type ItemFicha = Record<string, unknown>;
@@ -43,7 +44,8 @@ const textoDe = (v: unknown): string => (typeof v === "string" ? v.trim() : type
 const segundos = (n: number) => n.toLocaleString("pt-BR", { maximumFractionDigits: 2 });
 
 function seloDaFicha(estado: string | null | undefined, origem: string | null | undefined): string {
-  const proposta = !estado || estado.toLowerCase().startsWith("ficha proposta");
+  const normalizado = estado?.toLowerCase();
+  const proposta = !normalizado || normalizado === "proposta" || normalizado.startsWith("ficha proposta");
   return `${proposta ? "Ficha proposta" : estado} · ${origem?.trim() || "sem origem registrada"}`;
 }
 
@@ -117,6 +119,8 @@ export function LaboratoryPage({ refCode, mechanismName, ideaId, subview: initia
   const [evidence, setEvidence] = useState<EvidenciaDetalhe | null>(null);
   const [ficha, setFicha] = useState<FichaDramaticaView | null>(null);
   const [loadingDetail, setLoadingDetail] = useState(false);
+  const [detailVersion, setDetailVersion] = useState(0);
+  const completedAnalyses = useRef(new Set<string>());
 
   // Mecanismos e Ideias
   const [mechanisms, setMechanisms] = useState<MecanismoView[]>([]);
@@ -330,7 +334,7 @@ export function LaboratoryPage({ refCode, mechanismName, ideaId, subview: initia
     return () => {
       active = false;
     };
-  }, [selectedCode]);
+  }, [selectedCode, detailVersion]);
 
   useEffect(() => {
     void refreshStats();
@@ -822,7 +826,7 @@ export function LaboratoryPage({ refCode, mechanismName, ideaId, subview: initia
                           </span>
                         )}
                         {r.tipo_gancho && r.tipo_gancho !== "pendente" && (
-                          <span className="lab-badge lab-badge--gancho">
+                          <span className="lab-badge lab-badge--gancho" title={r.tipo_gancho}>
                             {r.tipo_gancho}
                           </span>
                         )}
@@ -880,6 +884,16 @@ export function LaboratoryPage({ refCode, mechanismName, ideaId, subview: initia
                     )}
                   </div>
                 </header>
+                <LinkAnalysis key={selectedRef.codigo} codigo={selectedRef.codigo} url={selectedRef.url_publica}
+                  temFicha={selectedRef.tem_ficha} onProposed={(jobId) => {
+                    if (completedAnalyses.current.has(jobId)) return;
+                    completedAnalyses.current.add(jobId);
+                    setDetailVersion((v) => v + 1);
+                    setDetailTab("ficha");
+                    void refreshStats();
+                    void refreshReferences();
+                    void api.listLaboratoryFichaOrigins().then(setOrigins).catch((e) => setOriginsError(errorMessage(e)));
+                  }} />
 
                 {/* Se a referência só tem link */}
                 {selectedRef.estado === "so_link" && !ficha && (
@@ -888,7 +902,7 @@ export function LaboratoryPage({ refCode, mechanismName, ideaId, subview: initia
                       Esta referência faz parte do catálogo Notion importado, mas não possui vídeo baixado, quadros extraídos ou transcrição ASR no disco.
                     </p>
                     <p style={{ margin: 0, fontSize: "12px", color: "var(--text-muted)" }}>
-                      Importação e transcrição automática de links novos permanecem honestamente pendentes neste recorte do Estúdio (sem extração simulada).
+                      Use “Analisar este link” para baixar e produzir evidências locais e uma ficha proposta, sem aprovação automática.
                     </p>
                   </Callout>
                 )}

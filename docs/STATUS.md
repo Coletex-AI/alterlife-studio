@@ -1,5 +1,45 @@
 # STATUS — AlterLife Studio
 
+## INT19 — T60 + U08 + L20 + V06, montada e ensaiada, não aplicada — 12/10/2026
+
+- Base INT18 `d20244c` (inclui main `d3908f6`), ramo `claude/integracao-1210b`, worktree `worktrees/integracao-1210b`.
+- Merges `--no-ff` em ordem: T60 `f036e03`, U08 `b0b8f8e`, L20 `94d6f85`, V06 `623d279`.
+  Nenhum merge separado de `438e5cd`: a 0060 canônica da X03 foi preservada, sem duplicação de conteúdo.
+- V06 trazia `0060_lip_sync.sql`, colidindo com X03. SQL V06 incorporado integralmente ao fim da 0061 T60:
+  coluna `audio_shift_us` e trigger de imutabilidade; destino v61, nenhuma 0062. Extensão idêntica à INT18, **.51**.
+- Conflitos apenas aditivos em `docs/STATUS.md` (T60/L20); históricos de X03, P65, T62, T60 e L20 preservados.
+- Frontend completo **669/669 em 78 arquivos** tanto com um worker quanto com workers padrão; typecheck/build.
+  Extensão **88/88 Node**, **146/146 Vitest**. Timeout histórico de fala não reproduzido em seis rodadas controladas
+  com um/dois workers (360/360 execuções), sem aumentar timeout ou alterar testes; causa exata não isolada.
+- Kit `pesquisa/integracao-1210b/`, PARTE1/PARTE2, cópia nova de snapshot INT17; **v59 → v61**,
+  conferência estrita **50/50**, 108 tabelas / 21.065 linhas antigas e 2.807 arquivos preservados.
+  Backup próprio e único automático v59 conferidos; esquema/trigger V06 e valores T60 por movimento comparados.
+- Desktop Edge headless/mudo: caixa agrupada, lote inicialmente bloqueado, análise L20 disponível, V06 com primeiro
+  quadro e seleção de boca/rosto; sem envio, aprovação ou mutação. Atendente/modelos não iniciados.
+  Servidores próprios 19901/19902 encerrados; nenhuma operação nas portas reais.
+- Relatório, XMLs, JSONs e diagnóstico em `entrega-claude/frentes/codex-pesquisa/resultados/INT19/`.
+  Sem banco real, gasto, geração por provedor, merge na main, push ou aplicação.
+
+## X03 — Identidade por vista e refação isolada — 12/10/2026
+
+- Base `main` **5f19af7**; ramo `codex/x03-identidade-vista`, worktree `worktrees/x03-identidade-vista`.
+- Migração **0060** só em bancos temporários. Extensão intocada; sem integração, push, geração ou gasto.
+- Cada vista de personagem e os quatro recortes da folha são comparados com a frente: divergência recebe
+  uma retentativa na mesma conversa com frente anexada e traços reforçados; segunda divergência para para
+  conferência humana, sem candidato. Métricas e imagem recebida ficam visíveis.
+- Calibração real Maracujá/Valquíria: alegria errada SIFT **0,0205**; closes/expressões consistentes
+  **0,1342–0,3159**, limite **0,08**. Corpo **0,0131–0,1908**, limite **0,01**; distância HSV ≤ **0,45**.
+  No conjunto medido: **1/1 divergência detectada, 15/15 controles preservados**; não é prova universal.
+- **Refazer só esta vista**, API e botão: um pedido na conversa original, frente anexada, sem regenerá-la;
+  nova ficha completa pendente com apenas uma vista trocada. Original e decisões preservados.
+- Margem de recorte limitada ao meio do vão entre figuras; contatos reais corrigidos conferidos visualmente.
+- Verificação: backend ampliado **88 passaram**; depois dos últimos ajustes, Gemini/identidade/vistas
+  **59 passaram**, mais **1** caso de original aprovado. Frontend **76 arquivos / 651 testes**;
+  typecheck, build e ruff aprovados. Smoke Edge headless/mudo: 2 tentativas de identidade, 1 pedido
+  de refação, 6 vistas preservadas, nenhum overflow de botão/erro JS/requisição externa.
+- Relatório e evidências: `entrega-claude/frentes/codex-dev3/resultados/X03/`. Gemini logado e geração real
+  não exercitados; nenhuma alteração retroativa nas fichas reais.
+
 ## P65 — Instalação limpa e smoke TCP, entrega isolada — 12/10/2026
 
 - Ramo `codex/p65-instalacao`, base `main` **1ff9cc7**; sem merge, push ou criação de destino remoto.
@@ -15,6 +55,28 @@
 - Evidências e tempos: `entrega-claude/frentes/codex-dev3/resultados/P65/`. O ensaio usa computador com
   pré-requisitos existentes: não certifica Windows do zero, perfil completo, TVideo/vTower, contas ou GitHub privado.
 
+## L20 — Analisar um link do Laboratório, entrega isolada — 12/10/2026
+
+- Ramo `codex/l20-analise-link`, base `main` **1ff9cc7**, worktree `worktrees/l20-analise-link`.
+  Sem banco real, portas 8742/8799, geração, gasto pago, merge ou push.
+- Botão **Analisar este link** com fila durável, progresso, cancelamento e recarga. vTower + proxy pelo
+  `pesquisa/lab-baixar/baixar.py` → quadros de origem a cada 0,2 s → Whisper local offline → Codex/OMP → proposta.
+- PTS reais por quadro e duração FFprobe; ASR alinhado ao início da faixa de áudio. Síntese seleciona evidências
+  existentes; citações são montadas pelo código. OCR/observações visuais separados do ASR; interpretação marcada.
+- Ficha sempre proposta, sem aprovação. Gravador agora somente insere, com transação de escrita e 409 se já existe
+  qualquer ficha. Corrida entre proponentes preserva a primeira. Post apagado/privado tem negativa persistente por URL;
+  nenhum giro de proxy ou retomada depois da negativa.
+- 64 testes backend tocados passaram; os dois casos de sobrescrita falharam antes e passaram depois.
+  Frontend Laboratório/progresso: 39 passes; typecheck/build aprovados. Suíte frontend: 650 passes e um timeout de
+  5 s em `obra-autoral.test.tsx` (sem alteração desse arquivo; não declarado como sucesso da suíte).
+- Três links reais do inventário E08 → três propostas isoladas: **305/335/361 quadros** e **24/25/19 segmentos**
+  Whisper. Comparação por sete campos com E08/E12; primeiro download recuperado manualmente pelo proxy já funcional.
+  Final aberto exercitado em resíntese separada, sem substituir a proposta inicial. Lacunas delimitadas por lote.
+  Cenas usam o campo `texto` existente; desktop mostra descrição/citações e selo compacto, sem ajuste móvel.
+- Edge headless/mudo, API e dados isolados: clique → 202 → fila, recarga preserva job, cancelamento e negativa privada
+  bloqueada com 422. Nenhuma geração ou envio da fixture. Evidências em
+  `entrega-claude/frentes/codex-omp/resultados/L20/`; operação em `OPERACAO.md`, seção L20.
+
 ## T62 — Originais Fenaky no lugar das cópias leves, entrega isolada — 12/10/2026
 
 - Ramo `claude/t62-fenaky-originais` a partir da `main` **ea19974**; sem migração, sem merge e sem push.
@@ -26,6 +88,30 @@
   mesmo id, trecho e conferências; derivados refeitos; cópia leve fica na pasta. Receita já ligada ou gêmeo pela
   mesma cópia leve nunca cria segundo movimento. Resultado traz `upgraded`. Posts presos à revisão anterior passam a
   pedir a escolha da revisão nova, como em qualquer revisão de movimento.
+## T60 — Emendas inteligentes e pessoa anônima — 12/10/2026 (entregue para revisão, não integrado)
+
+- Ramo `claude/t60-troca-emendas`, base `ea19974`. Trabalho herdado de `87e8a34` concluído sem banco real,
+  listeners em 8742/8799, Flow real, gasto, merge na main ou push; `referencias.py` preservado.
+- Emendas medidas no vídeo-fonte com Haar frontal/nitidez, escolhidas juntas entre 7 e 10 s quando possível.
+  Piso conservador de 4 s também no último trecho; cortes entre 10 e 11 s usam 4–10 s para não violar esse piso.
+  Orçamento e pedido usam os mesmos pontos; nenhum envio adicional para melhorar a emenda.
+- Migração T60 **0061**: conferência trivalente de pessoa anônima; lista T61 de 126 vídeos (84 anônimas,
+  16 riscos de figura pública/marca, 26 dúvidas). Apenas Flow Omni bloqueia sem confirmação positiva;
+  motivo e conferência no Novo vídeo. Conferência desfeita também bloqueia o clique posterior.
+- A **0060 é da X03**, idêntica em nome/conteúdo à canônica de `a62dfe7`, isolada no commit de pré-requisito
+  `438e5cd` para manter este worktree executável. Na INT18, usar a X03 e somente o commit funcional T60;
+  não reaplicar o pré-requisito nem criar outra 0060. Wip preservado em `archive/t60-wip-87e8a34`.
+- Junção T63: crossfade de 6 quadros a 25 qps (0,24 s), com 3 clones por lado e yuv420p antes do xfade.
+  Duração e quadros fora da janela preservados; sem interpolação nem promessa de corrigir identidade.
+  Ficha mostra emendas/aviso sem rosto; “Ver de 1 s antes” toca original e resultado juntos, respeitando o início do corte.
+- Verificação: frontend completo **653/653**, typecheck/build; regressão FFmpeg em **3/3** casos de 1/2/3 trechos.
+  Backend completo: **1.713 passaram, 2 skips, 1 xfail**, sem falhas/erros; XML com 1.716 casos.
+  Skips do kit real opcional e privilégio de symlink; xfail conhecido do Proactor/CPython no Windows.
+  Edge desktop: emendas 7,2/16,2 s, pulo dos dois players para 15,2 s e bloqueio/liberação pela conferência.
+  Smoke app/worker + painel/content scripts reais sobre Flow JSDOM: candidato de 13 s com áudio e emenda em 9 s;
+  recusa simulada terminal sem retry. Não é validação do provedor real.
+- Relatório e XMLs/capturas: `entrega-claude/frentes/claude-omp3/resultados/T60/RELATORIO.md`
+  e subpasta `conclusao-codex/`; evidências anteriores preservadas.
 
 ## INT16 — U06 + X01 + R01, montagem sem aplicação
 

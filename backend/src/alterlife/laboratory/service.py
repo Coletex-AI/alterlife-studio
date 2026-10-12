@@ -584,7 +584,7 @@ def obter_estatisticas(conn: sqlite3.Connection) -> EstatisticasLaboratorio:
     mensagem = (
         f"{total_refs} referências catalogadas: {analise_disp} com material de análise, "
         f"{ficha_proposta} com fichas propostas (não revisadas por humano). "
-        "Análise automática de novos links pendente neste recorte."
+        "Análise de links pelo botão Analisar este link; fichas sempre propostas com revisão humana pendente."
     )
 
     return EstatisticasLaboratorio(
@@ -595,7 +595,7 @@ def obter_estatisticas(conn: sqlite3.Connection) -> EstatisticasLaboratorio:
         ficha_revisada=ficha_revisada,
         total_mecanismos=total_mecanismos,
         total_exercicios=total_exercicios,
-        importacao_automatica_pendente=True,
+        importacao_automatica_pendente=False,
         mensagem_status=mensagem,
     )
 
@@ -777,11 +777,16 @@ def obter_ficha_referencia(conn: sqlite3.Connection, id_ou_codigo: int | str) ->
     )
 
 
-def salvar_ficha_proposta(conn: sqlite3.Connection, proposta: FichaPropostaIn) -> FichaDramaticaView:
-    """Insere ou atualiza uma proposta de ficha dramática submetida por um agente ou estudo.
+class PropostaExistente(ValueError):
+    """Uma ficha existente (proposta ou revisada) não pode ser substituída."""
 
-    A ficha é SEMPRE gravada no estado 'ficha proposta (estudo Gemini)' e NUNCA como revisada.
-    """
+
+def salvar_ficha_proposta(
+    conn: sqlite3.Connection, proposta: FichaPropostaIn, *, commit: bool = True,
+) -> FichaDramaticaView:
+    """Insere uma proposta, sem aprovação e sem substituir qualquer ficha existente."""
+    if not conn.in_transaction:
+        conn.execute("BEGIN IMMEDIATE")
     row_ref = conn.execute(
         "SELECT id, codigo, caminho_dados_analise FROM referencias WHERE codigo = ? OR id = ?",
         (proposta.codigo_referencia, proposta.codigo_referencia),
@@ -793,7 +798,7 @@ def salvar_ficha_proposta(conn: sqlite3.Connection, proposta: FichaPropostaIn) -
     ref_id = row_ref["id"]
     cod_ref = row_ref["codigo"]
 
-    estado_rev = "ficha proposta (estudo Gemini)"
+    estado_rev = "proposta"
 
     papeis_str = json.dumps(proposta.papeis_json, ensure_ascii=False)
     mecanismos_str = json.dumps(proposta.mecanismos_json, ensure_ascii=False)
@@ -802,78 +807,7 @@ def salvar_ficha_proposta(conn: sqlite3.Connection, proposta: FichaPropostaIn) -
     existente = conn.execute("SELECT id FROM fichas_dramaticas WHERE referencia_id = ?", (ref_id,)).fetchone()
 
     if existente:
-        ficha_id = existente["id"]
-        conn.execute(
-            """
-            UPDATE fichas_dramaticas SET
-                titulo_ficha = ?,
-                genero = ?,
-                gancho_tempo = ?,
-                gancho_desc = ?,
-                gancho_base = ?,
-                gancho_2s_detalhe = ?,
-                tipo_gancho = ?,
-                texto_na_tela = ?,
-                conflito_desc = ?,
-                conflito_base = ?,
-                escalada_tempo = ?,
-                escalada_desc = ?,
-                escalada_base = ?,
-                virada_tempo = ?,
-                virada_desc = ?,
-                virada_base = ?,
-                desfecho_tempo = ?,
-                desfecho_desc = ?,
-                desfecho_base = ?,
-                desfecho_tipo = ?,
-                papeis_json = ?,
-                mecanismos_json = ?,
-                cenas_json = ?,
-                observado_resumo = ?,
-                dito_resumo = ?,
-                inferido_resumo = ?,
-                lacunas = ?,
-                estado_revisao = ?,
-                origem_sessao = ?,
-                origem_arquivo = ?,
-                origem_hash = ?
-            WHERE id = ?
-            """,
-            (
-                proposta.titulo_ficha,
-                proposta.genero,
-                proposta.gancho_tempo,
-                proposta.gancho_desc,
-                proposta.gancho_base,
-                proposta.gancho_2s_detalhe,
-                proposta.tipo_gancho,
-                proposta.texto_na_tela,
-                proposta.conflito_desc,
-                proposta.conflito_base,
-                proposta.escalada_tempo,
-                proposta.escalada_desc,
-                proposta.escalada_base,
-                proposta.virada_tempo,
-                proposta.virada_desc,
-                proposta.virada_base,
-                proposta.desfecho_tempo,
-                proposta.desfecho_desc,
-                proposta.desfecho_base,
-                proposta.desfecho_tipo,
-                papeis_str,
-                mecanismos_str,
-                cenas_str,
-                proposta.observado_resumo,
-                proposta.dito_resumo,
-                proposta.inferido_resumo,
-                proposta.lacunas,
-                estado_rev,
-                proposta.origem_sessao,
-                proposta.origem_arquivo,
-                proposta.origem_hash,
-                ficha_id,
-            ),
-        )
+        raise PropostaExistente("Já existe uma ficha para esta referência; nada foi substituído.")
     else:
         conn.execute(
             """
@@ -934,7 +868,8 @@ def salvar_ficha_proposta(conn: sqlite3.Connection, proposta: FichaPropostaIn) -
         "UPDATE referencias SET atualizado_em = ? WHERE id = ?",
         (utc_iso_now(), ref_id),
     )
-    conn.commit()
+    if commit:
+        conn.commit()
 
     ficha_gravada = obter_ficha_referencia(conn, ref_id)
     if not ficha_gravada:

@@ -82,6 +82,8 @@ class Settings:
     # testes); load_settings usa ALTERLIFE_INSPECTION_DIR ou, se já existir, a pasta ao lado do repositório.
     inspection_dir_override: Path | None = None
     laboratory_db_override: Path | None = None
+    # Python com faster-whisper local; None reutiliza o ambiente do extrator do Laboratório.
+    laboratory_python: Path | None = None
     workspace_root_override: Path | None = None
     # Pastas de onde um agente pode importar movimentos do Influencer pelo MCP (caminho local). Vazio = nenhuma.
     motion_roots: tuple[Path, ...] = ()
@@ -279,6 +281,7 @@ def load_settings(env: Mapping[str, str] | None = None, config_file: Path | None
         config_file=config_file,
         inspection_dir_override=_inspection_dir_override(env),
         laboratory_db_override=lab_db_override,
+        laboratory_python=optional_path("laboratorio_python"),
         workspace_root_override=ws_override,
         motion_roots=tuple(_resolve(text, REPO_ROOT) for text in motion_texts),
         voice_engine_port=int(env.get("ALTERLIFE_VOICE_ENGINE_PORT") or voices.get("porta_motor") or 8793),

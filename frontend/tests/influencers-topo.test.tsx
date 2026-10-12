@@ -42,7 +42,7 @@ const motion = (extra: Partial<MotionView> = {}): MotionView => ({
   id: "m-1", project_id: P, title: "Dança dos ombros", kind: "danca", kind_label: "dança", original_name: "d.mp4",
   original_sha256: "f".repeat(64), original_bytes: 1000, duration_us: 6_000_000, width: 1080, height: 1920, fps: "30",
   has_audio: false, origin: "gravado", performer: "Ana", rights: "own", rights_label: "gravado por nós", rights_note: "",
-  keep_audio: false, trim_start_us: 0, trim_end_us: 6_000_000, checks: { full_body: true, single_person: true, no_cuts: true },
+  keep_audio: false, trim_start_us: 0, trim_end_us: 6_000_000, checks: { full_body: true, single_person: true, no_cuts: true, anonymous_person: true },
   notes: "", derived: { revision: 1, trim_sha256: "e".repeat(64), trim_bytes: 5, trim_has_audio: false, sheet_frames: 12, sheet_fps: 2 },
   compat: { trim_duration_us: 6_000_000, duration_ok: true, aspect_label: "9:16", aspect_ok: true, blockers: [], warnings: [], usable: true },
   revision: 1, created_at: "2026-10-10T10:00:00Z", updated_at: "2026-10-10T10:00:00Z", ...extra,
@@ -67,7 +67,7 @@ const engines = (list: SwapOverview["engines"]): SwapOverview => ({
     flow_price_confirmed: false }, reserved_cents: 0, reserved_credits: 0, engines: list, requests: [],
 }); // prettier-ignore
 const segment = (position: number): SwapRequest["segments"][number] => ({
-  id: `s${position}`, position, start_us: position * 10_000_000, duration_us: 10_000_000, state: "ready", cost_credits: null, continuity: null,
+  id: `s${position}`, position, start_us: position * 10_000_000, duration_us: 10_000_000, state: "ready", cost_credits: null, continuity: null, seam: null,
 }); // prettier-ignore
 const flowSwap = (extra: Partial<SwapRequest> = {}): SwapRequest => swap({
   engine: "flow_omni", estimate_credits: 20, segments: [segment(0)],
@@ -75,7 +75,7 @@ const flowSwap = (extra: Partial<SwapRequest> = {}): SwapRequest => swap({
 }); // prettier-ignore
 const flowQuote = (extra: Partial<SwapQuote> = {}): SwapQuote => ({
   engine: "flow_omni", model: "Omni 1.1 Flash", estimate_cents: 0, estimate_credits: 20, duration_s: 10, resolution: "720p", segments: 1,
-  project_covers: false, ...extra,
+  seams: [], project_covers: false, ...extra,
 }); // prettier-ignore
 const bridge = (online: boolean): BridgeStatus => ({
   links: [{ id: "l1", label: "Chrome", origin: "chrome-extension://x", created_at: "", last_seen_at: null, online, flow_open: online, extension_version: null }],
@@ -138,6 +138,32 @@ describe("Influencers no topo", () => {
     expect(screen.getByRole("heading", { name: "Com problema (1)" })).toBeInTheDocument();
   });
 
+  it("T60: a conferência mostra as emendas, avisa a sem rosto e pula para 1 s antes nos dois vídeos", async () => {
+    const seam = { time_us: 8_600_000, face_visible: true, sharpness: 80, face_at_seam: true, sem_rosto: false };
+    const ready = {
+      ...flowSwap({ state: "ready", video_url: "/result.mp4", seams_us: [8_600_000, 17_000_000, 25_000_000], segments: [
+        { ...segment(0), start_us: 2_000_000, duration_us: 8_600_000 },
+        { ...segment(1), start_us: 10_600_000, duration_us: 8_400_000, seam },
+        { ...segment(2), start_us: 19_000_000, duration_us: 8_000_000, seam: { ...seam, time_us: 17_000_000, face_at_seam: false } },
+        // Medida do vídeo-fonte com rosto, mas o quadro de continuidade do resultado saiu sem rosto: ele decide.
+        { ...segment(3), start_us: 27_000_000, duration_us: 4_000_000, seam: { ...seam, time_us: 25_000_000 },
+          continuity: { time_us: 7_800_000, sharpness: 3, sem_rosto: true } },
+      ] }), id: "ready", project_id: P, created_at: "", updated_at: "",
+    }; // prettier-ignore
+    vi.spyOn(api, "influencerHub").mockResolvedValue(hubOf({ requests: [ready] }));
+    renderApp(<InfluencersHome />);
+    const items = await screen.findAllByTestId("swap-seam");
+    expect(items.map((li) => li.textContent?.replace("Ver de 1 s antes", "").trim())).toEqual([
+      "8,6 s · rosto de frente nítido",
+      "17,0 s · rosto de frente nítido até 2 s antes",
+      "25,0 s · continuidade sem rosto de frente; confira a emenda",
+    ]);
+    const [result, original] = Array.from(document.querySelectorAll<HTMLVideoElement>(".swap-video-compare video"));
+    await userEvent.setup().click(within(items[2]!).getByTestId("swap-seam-jump"));
+    // Resultado em 24 s; original em 2 s (início do corte) + 24 s = 26 s.
+    expect([result!.currentTime, original!.currentTime]).toEqual([24, 26]);
+  });
+
   it("preserva o motivo técnico sem deixá-lo como explicação principal", async () => {
     const error = "Falha local no corte, continuidade ou costura; nenhum reenvio.";
     vi.spyOn(api, "influencerHub").mockResolvedValue(hubOf({ requests: [{
@@ -186,7 +212,7 @@ describe("Novo vídeo em 3 passos", () => {
 
   it("T44: vídeo ainda não conferido abre uma conferência única já preenchida; um clique grava tudo e vai ao passo 3", async () => {
     const unchecked = motion({ rights: "licensed", rights_label: "licenciado", rights_note: "Licença Pexels", performer: "",
-      checks: { full_body: null, single_person: null, no_cuts: null },
+      checks: { full_body: null, single_person: null, no_cuts: null, anonymous_person: null },
       compat: { ...motion().compat, usable: false, blockers: ["Confira se o corpo inteiro aparece no trecho (cabeça aos pés)."] } }); // prettier-ignore
     const confirmed = motion({ rights: "licensed", rights_label: "licenciado", rights_note: "Licença Pexels", performer: "", revision: 2 });
     vi.spyOn(api, "influencerHub").mockResolvedValueOnce(hubOf({ motions: [unchecked] })).mockResolvedValue(hubOf({ motions: [confirmed] }));
@@ -264,6 +290,26 @@ describe("Novo vídeo em 3 passos", () => {
     await user.click(within(box).getByRole("radio", { name: /Flow Omni/ }));
     await waitFor(() => expect(go).toBeEnabled()); // Flow Omni divide o trecho inteiro
     expect(go).toHaveTextContent("Confirmar e enviar (40 créditos)");
+  });
+
+  it("T60: Flow Omni sem “pessoa anônima” diz o porquê; um clique confere; o orçamento mostra as emendas", async () => {
+    const unchecked = motion({ trim_end_us: 18_000_000, checks: { ...motion().checks, anonymous_person: null } });
+    const checked = motion({ trim_end_us: 18_000_000, revision: 2 });
+    vi.spyOn(api, "personSwapQuote").mockResolvedValue(flowQuote({ estimate_credits: 40, duration_s: 18, segments: 2,
+      seams: [{ time_us: 8_600_000, face_visible: true, sharpness: 80.5, face_at_seam: true, sem_rosto: false }] })); // prettier-ignore
+    const save = vi.spyOn(api, "updateInfluencerMotion").mockResolvedValue(checked);
+    const user = await toStep3(hubOf({ motions: [unchecked] }), FLOW_ENGINES);
+    await user.type(await screen.findByTestId("video-replace"), "a pessoa no centro");
+    await user.click(screen.getByRole("radio", { name: /Flow Omni/ }));
+    const go = screen.getByTestId("video-generate");
+    expect(go).toBeDisabled();
+    expect(screen.getByText(/Falta: Confira se a pessoa do vídeo é anônima \(não é figura pública\)/)).toBeInTheDocument();
+    vi.mocked(api.influencerHub).mockResolvedValue(hubOf({ motions: [checked] }));
+    await user.click(within(screen.getByTestId("video-public-figure")).getByTestId("video-anonymous-confirm"));
+    expect(save).toHaveBeenCalledWith("m-1", expect.objectContaining({ expected_revision: 1, checks: { anonymous_person: true } }));
+    await waitFor(() => expect(go).toBeEnabled());
+    expect(screen.queryByTestId("video-public-figure")).not.toBeInTheDocument();
+    expect(screen.getByTestId("video-seams")).toHaveTextContent("Emenda em 8,6 s (rosto de frente nítido).");
   });
 
   it("pago: o valor vem do backend; um único clique confirma, autoriza o teto só deste pedido e acompanha a fila", async () => {

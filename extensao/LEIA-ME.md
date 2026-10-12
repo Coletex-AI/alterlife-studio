@@ -3,8 +3,35 @@
 | Pasta | O que é |
 | --- | --- |
 | [`original/ELTON-FLOW-v1.5.3/`](original/ELTON-FLOW-v1.5.3/) | Cópia **intacta** da ELTON FLOW 1.5.3, de [Elton Machado](https://www.youtube.com/@eltonmachadoIA), como veio no pacote do usuário (`integracao-flow-1.5.3-para-claude.zip`). Os SHA-256 de cada arquivo estão em [`original/ELTON-FLOW-v1.5.3.sha256`](original/ELTON-FLOW-v1.5.3.sha256) e o `.gitattributes` guarda os bytes como estão. Não é a pasta "v2" do usuário (aquela é a versão 1.3.4). |
-| [`alterlife-flow/`](alterlife-flow/) | **AlterLife Flow 1.5.3-alterlife.45**: fila, recarga quando livre, inspeção passiva e edição Omni preservadas; Gemini com correções T52, prompts visuais, uma conversa por personagem, edição por continuação e recusa sem repetição (X02). |
+| [`alterlife-flow/`](alterlife-flow/) | **AlterLife Flow 1.5.3-alterlife.51**: colheita só da resposta do pedido, dono da ficha preservado, clique recusado sem alvo (R04), sobre a .50 (um painel por navegador, vídeo com cópias de mesmo nome, duração arredondada do Flow). |
 | [`dramatika-tiktok/`](dramatika-tiktok/) | **Assistente TikTok Studio 0.1.1**: extensão MV3 separada, para **Chrome e Edge**, para inspecionar e preencher o envio. Coletex faz o clique final. Não altera nem substitui a AlterLife Flow. |
+
+## .51 — R04: colheita, reinjeção, clique e navegador dono (INT18)
+
+- Colher depois de F5 exige o **prompt inteiro**, normalizado, na última `user-query`, e uma resposta posterior
+  a ela. Prompt vazio, mesmo prefixo com final diferente, resposta anterior ou conversa alterada durante
+  estabilização/download não entregam a imagem ao Estúdio.
+- A reinjeção de `content.js` no mesmo documento não duplica comandos do Flow.
+- A ficha fica com o navegador da **última imagem entregue**. Outro pode assumir após 3 minutos sem batimento,
+  revogação ou mudança do dono para papel somente Flow. Quando o navegador antigo volta, não retoma a ficha
+  de quem já assumiu e entregou uma imagem. A recuperação de identidade existente não foi alterada.
+- Clique sem retângulo depois de rolar não usa a antiga exceção “sem layout”: recusa sem emitir entrada confiável.
+- Testes de recuperação incluem “gerando” e resposta textual → recarregar → colher sem reenviar; clique fora
+  do alvo ou alvo ocultado; aviso Flow uma vez por problema e novo aviso após recuperação ou mudança do erro.
+- Verificado no DOM local e no Edge headless/mudo com rede interceptada; não no Gemini/Flow logado.
+- Na integração (INT18) o dono vale para a **conversa** do personagem (ficha e refações de vista da X03), não só
+  para a ficha. O falso aceite de três corpos como quatro vistas em `vistas.py` foi corrigido na origem: cada
+  parte da divisão pela sombra precisa de um corpo com metade da altura das figuras.
+
+## .46–.48 — espera e recuperação da conversa
+
+- Clique por coordenada confere o ponto no alvo; o botão ⋯ pertence à última resposta.
+- Resposta textual sem imagem por 90 segundos, ou imagem presa após 120 segundos desde o envio com nova resposta:
+  o painel recarrega a conversa e tenta colher por até 60 segundos, sem enviar outro prompt.
+- “Refazer com o Pro” espera seu próprio resultado; não passa pelo limite de imagem presa do Flash enquanto
+  esse refazer está em andamento. Fechar/recarregar manualmente a aba continua podendo interromper a comunicação.
+- Atualização da extensão reinjeta scripts isolados nas abas Flow/Gemini abertas; o mundo MAIN não é reinjetado.
+  O mesmo aviso de comunicação do Flow não é repetido em cada batimento.
 
 ## .45 — Gemini: conversa do personagem e revisão do prompt (X02)
 
@@ -41,9 +68,9 @@
 - Se o reload não carregar exatamente a versão esperada, mostra erro e mantém o bloqueio automático mesmo após
   reabrir o painel. Confira se Chrome e Estúdio usam a mesma pasta. **Recarregar extensão** permite uma tentativa
   manual explícita, com as mesmas travas de trabalho; uma solicitação durante trabalho espera a liberação.
-- O verificador está no painel, não no service worker: **fechar o painel suspende a consulta**. Não recarrega a
-  aba do Flow, não reenvia tarefas nem inicia geração. Abas já abertas podem exigir F5 para substituir scripts
-  antigos; o aviso existente de erro de comunicação continua orientando esse passo.
+- O verificador está no painel, não no service worker: **fechar o painel suspende a consulta**. A partir da .46,
+  atualização reinjeta os scripts isolados nas abas abertas, sem recarregar o Flow nem reenviar tarefas.
+  Se a reinjeção falhar, o aviso de erro de comunicação continua orientando F5.
 
 
 ## Trocar a pessoa (Omni): subida esperada, mídia reaproveitada e passo no erro — T44 (11/10/2026)

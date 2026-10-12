@@ -13,6 +13,8 @@ from ..config import Settings, load_settings
 from ..authored import script as authored_script
 from ..domain.authored import AuthoredScriptView
 from ..storage.database import Database
+from ..domain.jobs import JobView
+from .jobs import enqueue as enqueue_link_analysis, latest_job
 
 ALLOWED_IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp"}
 DISALLOWED_PATH_PATTERNS = {
@@ -70,6 +72,7 @@ from .service import (
     obter_mecanismo,
     obter_referencia,
     salvar_ficha_proposta,
+    PropostaExistente,
 )
 
 router = APIRouter(prefix="/api/laboratorio", tags=["laboratório"])
@@ -171,19 +174,36 @@ def api_obter_ficha_referencia(
             )
         return ficha
 
+@router.post("/referencias/{id_ou_codigo}/analisar", response_model=JobView, status_code=202)
+def api_analisar_link(
+    id_ou_codigo: str,
+    request: Request,
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> JobView:
+    return enqueue_link_analysis(request.app.state.db, settings, id_ou_codigo)
+
+
+@router.get("/referencias/{id_ou_codigo}/analise", response_model=JobView | None)
+def api_estado_analise_link(
+    id_ou_codigo: str,
+    request: Request,
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> JobView | None:
+    return latest_job(request.app.state.db, settings, id_ou_codigo)
+
+
 
 @router.post("/fichas/proposta", response_model=FichaDramaticaView, status_code=status.HTTP_201_CREATED)
 def api_salvar_proposta_ficha(
     dados: FichaPropostaIn,
     db_path: Annotated[Path, Depends(get_db_path)],
 ) -> FichaDramaticaView:
-    """Permite que um agente proponha uma ficha dramática ligada a uma referência e evidências.
-
-    A ficha é gravada SEMPRE com estado 'ficha proposta (estudo Gemini)' e NUNCA como revisada.
-    """
+    """Insere proposta não aprovada; qualquer ficha existente é preservada."""
     with get_connection(db_path) as conn:
         try:
             return salvar_ficha_proposta(conn, dados)
+        except PropostaExistente as e:
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(e))
         except ValueError as e:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
 

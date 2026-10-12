@@ -16,6 +16,7 @@ HUMAN_OPERATIONS = frozenset({
     'finalize_assembly', 'start_final_mp4_export', 'finalize_segment', 'start_segment_final_mp4_export',
     'decide_episode', 'continue_from_video', 'set_continuation_join', 'set_timeline_audio',
     'edit_timeline_clip', 'decide_appearance_reference', 'review_asset_result',
+    'apply_lip_sync', 'reset_lip_sync',
     'mark_publication_ready', 'mark_publication_posted', 'complete_publication_record',
     'mark_publication_slot_scheduled', 'decide_test_archive', 'restore_test_archive',
 })

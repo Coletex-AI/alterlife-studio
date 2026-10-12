@@ -58,7 +58,7 @@ const motion = (extra: Partial<MotionView> = {}): MotionView => ({
   id: "m-1", project_id: P, title: "Giro do bigode", kind: "danca", kind_label: "dança", original_name: "giro.mp4",
   original_sha256: "f".repeat(64), original_bytes: 1000, duration_us: 6_000_000, width: 1080, height: 1920, fps: "30",
   has_audio: true, origin: "gravado por nós", performer: "Ana", rights: "own", rights_label: "gravado por nós", rights_note: "",
-  keep_audio: false, trim_start_us: 0, trim_end_us: 6_000_000, checks: { full_body: true, single_person: true, no_cuts: true },
+  keep_audio: false, trim_start_us: 0, trim_end_us: 6_000_000, checks: { full_body: true, single_person: true, no_cuts: true, anonymous_person: true },
   notes: "", derived: { revision: 2, trim_sha256: "e".repeat(64), trim_bytes: 500, trim_has_audio: false, sheet_frames: 12, sheet_fps: 2 },
   compat: { trim_duration_us: 6_000_000, duration_ok: true, aspect_label: "9:16", aspect_ok: true, blockers: [], warnings: [], usable: true },
   revision: 2, created_at: "2026-10-08T20:00:00Z", updated_at: "2026-10-08T20:00:00Z", ...extra,

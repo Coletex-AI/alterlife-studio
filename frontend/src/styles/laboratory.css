@@ -306,6 +306,20 @@
   color: var(--text-muted);
 }
 
+@media (min-width: 1025px) {
+  .lab-ref-card__footer {
+    flex-wrap: wrap;
+  }
+
+  .lab-ref-card__footer .lab-badge--gancho {
+    width: 100%;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+  }
+}
+
 /* ------------------------------------------------------------------ Painel de Detalhes da Referência */
 
 .lab-detail-header {

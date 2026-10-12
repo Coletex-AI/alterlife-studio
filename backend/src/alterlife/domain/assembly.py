@@ -186,6 +186,7 @@ class ClipEditProposal(BaseModel):
     gain_db: float = Field(
         default=0.0, ge=-24.0, le=12.0, allow_inf_nan=False, description="Múltiplo de 0,5, de −24 a +12; 0 = neutro."
     )
+    audio_shift_us: int = Field(default=0, ge=-750_000, le=750_000, description="Deslocamento reversível do áudio; negativo adianta.")
 
 
 class ClipEditIn(ClipEditProposal):
@@ -234,6 +235,7 @@ class ClipEditView(BaseModel):
     source_in_us: int | None
     source_out_us: int | None
     gain_db: float | None
+    audio_shift_us: int = 0
     note: str | None
     acknowledged_risks: list[str]
     actor: str

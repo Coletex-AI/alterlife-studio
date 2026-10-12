@@ -246,6 +246,11 @@ export function CandidatesPage() {
                 setQueueKey((k) => k + 1);
                 return c;
               }, "Ajuste de {nome} na conversa do Gemini: o resultado será um candidato novo ligado ao original.")}
+              onRedoView={(view) => act(c.id, async () => {
+                await api.geminiRedoView(c.id, view);
+                setQueueKey((k) => k + 1);
+                return c;
+              }, "Refação de uma vista de {nome} na fila. A frente e as outras vistas serão preservadas em uma nova ficha para decidir.")}
             />
           ))}
         </div>
@@ -255,7 +260,7 @@ export function CandidatesPage() {
 }
 
 function CandidateCard({
-  candidate: c, comparing, compareFull, onCompare, panel, onPanel, busy, projects, onApprove, onReject, onVariation, canWithdraw, onWithdraw, onGeminiVariation,
+  candidate: c, comparing, compareFull, onCompare, panel, onPanel, busy, projects, onApprove, onReject, onVariation, canWithdraw, onWithdraw, onGeminiVariation, onRedoView,
 }: {
   candidate: Candidate;
   comparing: boolean;
@@ -271,6 +276,7 @@ function CandidateCard({
   canWithdraw: boolean;
   onWithdraw: (reason: string) => void;
   onGeminiVariation: (comment: string) => void;
+  onRedoView: (view: string) => void;
 }) {
   const [projectId, setProjectId] = useState(c.suggested_project_id ?? "");
   const [text, setText] = useState("");
@@ -299,6 +305,8 @@ function CandidateCard({
           <figure key={v.view} className="cand-view">
             <ImagePreview src={v.url} alt={`${c.name}: ${v.label}`} images={images} width={v.width} height={v.height} />
             <figcaption>{v.label}{v.seed !== null ? <small> · seed {v.seed}</small> : null}</figcaption>
+            {c.origin === "gemini-web" && c.kind === "character" && (open || c.state === "approved") && v.view !== "frente" && v.view !== "folha" &&
+              <Button className="cand-redo" size="sm" variant="ghost" icon={RefreshCw} disabled={busy} aria-label={`Refazer só esta vista: ${v.label} de ${c.name}`} onClick={() => onRedoView(v.view)}>Refazer só esta vista</Button>}
           </figure>
         ))}
       </div>

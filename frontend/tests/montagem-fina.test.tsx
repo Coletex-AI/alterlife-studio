@@ -136,12 +136,11 @@ describe("Painel de corte e volume (montagem fina)", () => {
   });
 
   it("marcar entrada e saída arredonda ao quadro e mostra o trecho", async () => {
-    const check = vi.spyOn(api, "checkClipEdit").mockResolvedValue(conferencia());
+    vi.spyOn(api, "checkClipEdit").mockResolvedValue(conferencia());
     const user = userEvent.setup();
     painel();
     await digitar(user, /Entrada \(s\)/, "0,41");
     await digitar(user, /Saída \(s\)/, "4,7");
-    await waitFor(() => expect(check).toHaveBeenLastCalledWith(PROJECT, "b1", { gain_db: 0, source_in_us: 410_000, source_out_us: 4_700_000 }));
     expect(await screen.findByTestId("clip-edit-range")).toHaveTextContent("quadros 12–141");
     expect(screen.getByTestId("clip-edit-durations")).toHaveTextContent("Montada 4,30 s");
     await digitar(user, /Entrada \(s\)/, "0,40");

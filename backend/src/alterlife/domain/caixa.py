@@ -1,6 +1,5 @@
-"""“Para aprovar”: o que está parado esperando uma decisão, num lugar só. Os itens de aprovar/recusar (ficha de
-influencer e as fontes da Biblioteca que ela aponta) trazem a ação para decidir na própria linha, pelas rotas de
-decisão que já existem; o resto é só leitura e abre a tela da decisão."""
+"""Para aprovar: pendências agrupáveis da Biblioteca, fichas e demais decisões. A ação traz a revisão exata
+para a rota individual existente; a caixa continua somente leitura. Candidatos são conferidos pela sua rota própria."""
 
 from __future__ import annotations
 
@@ -9,7 +8,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-Source = Literal["influencer", "personagens_novos", "esteira", "publicacao", "agenda", "trocar_pessoa", "fila_flow", "laboratorio", "arquivo_teste"]
+Source = Literal["biblioteca", "influencer", "personagens_novos", "esteira", "publicacao", "agenda", "trocar_pessoa", "fila_flow", "laboratorio", "arquivo_teste"]
 # pessoa = Coletex (decisão humana exigida pelo Estúdio); revisor = Claude ou Coletex (instância de revisor/agente pela
 # REST, sem MCP); pessoa_ou_agente = só o envio do simulado grátis do “Trocar a pessoa”.
 Decider = Literal["pessoa", "revisor", "pessoa_ou_agente"]
@@ -56,6 +55,7 @@ class PendingItem(Strict):
     open_label: str
     count: int | None = Field(default=None, description="Laboratório: total de fichas no item.")
     entity_id: str | None = Field(default=None, description="Personagem (abre direto a ficha do influencer).")
+    entity_name: str | None = Field(default=None, description="Nome do item para agrupar sem interpretar títulos.")
     thumbnail_asset_id: str | None = Field(default=None, description="Imagem para a miniatura, se houver.")
     action: PendingAction | None = Field(
         default=None, description="Aprovar/Recusar na linha; ausente = Abrir."
