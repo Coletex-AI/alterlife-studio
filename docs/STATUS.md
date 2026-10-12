@@ -46,6 +46,30 @@
   mesmo id, trecho e conferências; derivados refeitos; cópia leve fica na pasta. Receita já ligada ou gêmeo pela
   mesma cópia leve nunca cria segundo movimento. Resultado traz `upgraded`. Posts presos à revisão anterior passam a
   pedir a escolha da revisão nova, como em qualquer revisão de movimento.
+## T60 — Emendas inteligentes e pessoa anônima — 12/10/2026 (entregue para revisão, não integrado)
+
+- Ramo `claude/t60-troca-emendas`, base `ea19974`. Trabalho herdado de `87e8a34` concluído sem banco real,
+  listeners em 8742/8799, Flow real, gasto, merge na main ou push; `referencias.py` preservado.
+- Emendas medidas no vídeo-fonte com Haar frontal/nitidez, escolhidas juntas entre 7 e 10 s quando possível.
+  Piso conservador de 4 s também no último trecho; cortes entre 10 e 11 s usam 4–10 s para não violar esse piso.
+  Orçamento e pedido usam os mesmos pontos; nenhum envio adicional para melhorar a emenda.
+- Migração T60 **0061**: conferência trivalente de pessoa anônima; lista T61 de 126 vídeos (84 anônimas,
+  16 riscos de figura pública/marca, 26 dúvidas). Apenas Flow Omni bloqueia sem confirmação positiva;
+  motivo e conferência no Novo vídeo. Conferência desfeita também bloqueia o clique posterior.
+- A **0060 é da X03**, idêntica em nome/conteúdo à canônica de `a62dfe7`, isolada no commit de pré-requisito
+  `438e5cd` para manter este worktree executável. Na INT18, usar a X03 e somente o commit funcional T60;
+  não reaplicar o pré-requisito nem criar outra 0060. Wip preservado em `archive/t60-wip-87e8a34`.
+- Junção T63: crossfade de 6 quadros a 25 qps (0,24 s), com 3 clones por lado e yuv420p antes do xfade.
+  Duração e quadros fora da janela preservados; sem interpolação nem promessa de corrigir identidade.
+  Ficha mostra emendas/aviso sem rosto; “Ver de 1 s antes” toca original e resultado juntos, respeitando o início do corte.
+- Verificação: frontend completo **653/653**, typecheck/build; regressão FFmpeg em **3/3** casos de 1/2/3 trechos.
+  Backend completo: **1.713 passaram, 2 skips, 1 xfail**, sem falhas/erros; XML com 1.716 casos.
+  Skips do kit real opcional e privilégio de symlink; xfail conhecido do Proactor/CPython no Windows.
+  Edge desktop: emendas 7,2/16,2 s, pulo dos dois players para 15,2 s e bloqueio/liberação pela conferência.
+  Smoke app/worker + painel/content scripts reais sobre Flow JSDOM: candidato de 13 s com áudio e emenda em 9 s;
+  recusa simulada terminal sem retry. Não é validação do provedor real.
+- Relatório e XMLs/capturas: `entrega-claude/frentes/claude-omp3/resultados/T60/RELATORIO.md`
+  e subpasta `conclusao-codex/`; evidências anteriores preservadas.
 
 ## INT16 — U06 + X01 + R01, montagem sem aplicação
 

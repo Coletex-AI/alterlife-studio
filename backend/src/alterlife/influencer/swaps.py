@@ -169,10 +169,11 @@ def public(conn, row):
         "retryable": _failed_before_send(conn, row),
         "segments": [
             {**{k: s[k] for k in ("id", "position", "start_us", "duration_us", "state", "cost_credits")},
-             "continuity": json.loads(s["package_json"]).get("continuity")}
+             **{k: json.loads(s["package_json"]).get(k) for k in ("continuity", "seam")}}
             for s in segments
         ],
-        "seams_us": list(range(10_000_000, snapshot["end_us"] - snapshot["start_us"], 10_000_000)) if row["engine"] == "flow_omni" else [],
+        # Emendas do pedido (µs desde o início do corte), as mesmas dos trechos: o Flow corta onde o Estúdio escolheu.
+        "seams_us": [s["start_us"] - snapshot["start_us"] for s in segments[1:]],
         "people": [
             {
                 **{k: p[k] for k in ("entity_id", "name", "revision", "replace")},
@@ -245,6 +246,13 @@ def _snapshot(conn, store, project_id, data):
         raise InvalidOperation("O movimento mudou; atualize o post e releia.", code="swap_stale")
     if motion["rights"] == "research_only":
         raise InvalidOperation("Só pesquisa nunca entra em troca.", code="motion_research_only")
+    if data.engine == "flow_omni" and motion["check_anonymous_person"] != 1:
+        # T60: o Flow recusou duas vezes o vídeo do estádio (jogador real) por “pessoas famosas”, mesmo com prompt neutro.
+        raise InvalidOperation(
+            "Figura pública no vídeo: o Flow Omni recusa trocar a pessoa." if motion["check_anonymous_person"] == 0
+            else "Confira se a pessoa do vídeo é anônima (não é figura pública): o Flow Omni recusa figura pública.",
+            code="swap_public_figure",
+        )
     span = motion["trim_end_us"] - motion["trim_start_us"]
     if span < 4_000_000 or (data.engine != "flow_omni" and span > 10_000_000):
         raise InvalidOperation("Troca exige ao menos 4 s; simulado/Genjutsu aceitam até 10 s.", code="swap_duration")
@@ -332,18 +340,19 @@ MODELS = {"flow_omni": "Omni 1.1 Flash", "genjutsu": "Genjutsu", "simulado": "si
 def price(settings, config, engine, duration, resolution, start_us, end_us):
     """(centavos USD, créditos do Flow) do pedido. Cálculo único: ``propose`` grava e ``quote`` mostra este valor.
 
-    Flow Omni: um trecho de até 10 s por envio (os mesmos cortes de ``flow_omni.cuts``) × créditos por trecho."""
+    Flow Omni: o menor número de trechos de até 10 s (``flow_omni.segment_count``) × créditos por trecho."""
     if engine == "flow_omni":
         from . import flow_omni
 
-        return 0, len(flow_omni.cuts(start_us, end_us)) * config.flow_chunk_credits
+        return 0, flow_omni.segment_count(start_us, end_us) * config.flow_chunk_credits
     rate = config.rate_480 if resolution == "480p" else config.rate_720
     return engine_for(engine, settings).estimate(duration, rate), 0
 
 
-def quote(db, settings, project_id, motion_id, engine, duration, resolution):
+def quote(db, store, settings, project_id, motion_id, engine, duration, resolution):
     """Preço do pedido antes de existir (só lê, não grava): a tela mostra este número no botão e a pessoa confirma
-    exatamente ele em ``send``, que o compara com o que ``propose`` gravou."""
+    exatamente ele em ``send``, que o compara com o que ``propose`` gravou. Flow Omni: também onde caem as emendas
+    (o mesmo plano que ``propose`` usa para cortar), para a pessoa ver antes de confirmar."""
     flow = engine == "flow_omni"
     if not flow and duration not in (5, 10):
         raise InvalidOperation("Duração de 5 ou 10 s.", code="swap_duration")
@@ -355,8 +364,13 @@ def quote(db, settings, project_id, motion_id, engine, duration, resolution):
         start, end = motion["trim_start_us"], motion["trim_end_us"]
         cents, credits = price(settings, config, engine, duration, resolution, start, end)
         reserved = _project_reserved(conn, project_id, "reserved_credits" if flow else "reserved_cents")
-    from . import flow_omni
+    seams = []
+    if flow:
+        from . import flow_omni
 
+        original, _ = file_of(store, motion, "original")
+        plan = flow_omni.plan_seams(settings, original, start, end)
+        seams = [{k: s[k] for k in flow_omni.SEAM_FIELDS} for s in plan["seams"]]
     ceiling = config.flow_ceiling_credits if flow else config.ceiling_cents
     return {
         "engine": engine,
@@ -365,7 +379,8 @@ def quote(db, settings, project_id, motion_id, engine, duration, resolution):
         "estimate_credits": credits,
         "duration_s": (end - start) / 1e6 if flow else duration,
         "resolution": "720p" if flow else resolution,
-        "segments": len(flow_omni.cuts(start, end)) if flow else 1,
+        "segments": len(seams) + 1,
+        "seams": seams,
         # Falso: o clique de confirmação autoriza este valor como teto só deste pedido; o do projeto não muda.
         "project_covers": reserved + (credits if flow else cents) <= ceiling,
     }

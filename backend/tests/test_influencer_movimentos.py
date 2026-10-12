@@ -60,12 +60,14 @@ def test_importa_guarda_original_e_prepara_trecho_sem_audio(db, store, settings,
     for which in ("miniatura", "folha"):
         path, mime = motions.motion_file(db, store, motion.id, which)
         assert mime == "image/jpeg" and path.read_bytes()[:2] == b"\xff\xd8"
-    # Corpo inteiro ainda não conferido: impede; uma pessoa e sem cortes só avisam.
+    # Corpo inteiro ainda não conferido: impede; uma pessoa, sem cortes e pessoa anônima (T60) só avisam.
     assert not motion.compat.usable and motion.compat.duration_ok and motion.compat.aspect_ok
-    assert any("corpo inteiro" in b for b in motion.compat.blockers) and len(motion.compat.warnings) == 2
+    assert any("corpo inteiro" in b for b in motion.compat.blockers)
+    assert motion.checks.anonymous_person is None
     ok = _patch(
-        db, store, settings, motion, checks={"full_body": True, "single_person": True, "no_cuts": True}
-    )
+        db, store, settings, motion,
+        checks={"full_body": True, "single_person": True, "no_cuts": True, "anonymous_person": True},
+    )  # fmt: skip
     assert ok.compat.usable and ok.compat.warnings == [] and ok.revision == 2
     assert ok.derived.revision == 1  # conferência não refaz o trecho
 
@@ -152,7 +154,7 @@ def test_referencia_de_terceiro_entra_em_post_e_troca_sem_licenca(settings, db, 
     assert imported["rights"] == "third_party" and imported["origin"] == origin
     assert imported["rights_note"] == "" and imported["performer"] == ""
     checked = client.patch(f"/api/influencer-motions/{imported['id']}", json={
-        "expected_revision": 1, "checks": {"full_body": True, "single_person": True, "no_cuts": True},
+        "expected_revision": 1, "checks": {"full_body": True, "single_person": True, "no_cuts": True, "anonymous_person": True},
     }).json()
     assert checked["compat"]["usable"] and checked["compat"]["warnings"] == []
     motion = motions.get_motion(db, imported["id"])

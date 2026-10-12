@@ -295,6 +295,9 @@ class MotionChecks(BaseModel):
     full_body: bool | None = None
     single_person: bool | None = None
     no_cuts: bool | None = None
+    # T60: pessoa anônima (não é figura pública). O Flow recusou o vídeo do estádio (jogador de uniforme oficial) por
+    # “pessoas famosas”; sem True o Flow Omni não aceita o movimento.
+    anonymous_person: bool | None = None
 
 
 class MotionPatch(BaseModel):
