@@ -1825,7 +1825,7 @@ Agente usa `POST /api/candidatos/{id}/retirar`, corpo `{"reason":"motivo"}`, com
 em `X-Alterlife-Agente`, exatamente o `submitted_by` do envio. A API confere nome **e** tipo na transação;
 não pode retirar envio de outro remetente nem candidato aprovado, recusado ou com variação pedida.
 
-### Gerar ficha pelo Gemini web (X02, banco v59)
+### Gerar ficha pelo Gemini web (X02/X03, banco v60)
 
 **Gerar ficha pelo Gemini** pede nome, tipo, estilo, descrição e uma referência externa de estilo **opcional**.
 Mostra os **prompts finais antes de pôr na fila**, já sem notas internas de elenco/ficha/lote.
@@ -1838,6 +1838,8 @@ referência, não menciona anexo. As demais vistas seguem na conversa guardada n
 mesma conversa giravam só ~20°. A folha 16:9, testada por Coletex, deu 3/4, perfil e costas de verdade. A
 proporção vale pelo **botão Proporção**: escrever "16:9" no texto não muda o formato. O Estúdio recorta a folha
 pelas faixas brancas entre as figuras; o candidato recebe a folha inteira e os recortes 3/4, perfil e costas.
+A margem horizontal de cada recorte termina, no máximo, no meio do vão até a figura vizinha; sombras ligadas
+têm vão zero, sem expandir a caixa para dentro da outra figura.
 Vistas avulsas (`views` com `tres-quartos`, `perfil`, `costas`) ficam como reserva. A folha sai no modelo pedido e, em seguida, a extensão faz
 **⋯ → Refazer com o Pro** na mesma resposta, depois de conferir a proporção no botão. O Pro não gera do zero no
 Gemini web, só refaz um resultado. Coletex comparou os dois: o Pro deu 3/4 com pose própria, perfil limpo e costas
@@ -1849,11 +1851,21 @@ nos passos.
 - folha sem exatamente 4 figuras, ou com um recorte igual à frente → **parado: conferir**;
 - vista avulsa igual à frente (semelhança de pose ≥ 0,12; a 3/4 repetida mediu 0,29, a de 20° 0,23, os recortes
   da folha ≤ 0,05) → pede **uma vez** de novo com o ângulo mais forte; na segunda, **parado: conferir**;
+- identidade de personagem divergente da frente, inclusive nos quatro recortes da folha → **uma** nova tentativa
+  na mesma conversa, com a frente anexada e os traços da descrição reforçados; nova divergência → **parado: conferir**,
+  sem criar candidato. Pontuações ficam no pedido, no histórico e na proveniência.
 - download que falha depois de gerar → a extensão tenta **só o download** mais uma vez, com o endereço atual da
   imagem; se falhar, **parado: conferir** com a conversa guardada. **Falha de download nunca gera de novo.**
 
 "Parado: conferir" mostra a imagem recebida e o motivo; Coletex revisa o texto e escolhe **Pedir de novo com
 este texto**, ou cancela.
+
+**Identidade X03:** correspondências locais SIFT da região superior da figura, sem exigir pose igual.
+Limites medidos com Maracujá e Valquíria reais: close/expressão ≥ **0,08** (alegria errada **0,0205**;
+controles **0,1342–0,3159**); corpo ≥ **0,01** (controles, incluindo recortes corrigidos, **0,0131–0,1908**).
+Distância de cor HSV/Bhattacharyya ≤ **0,45** evita matches acidentais entre personagens (controles ≤ **0,3316**;
+folhas Maracujá × Valquíria **0,8316–0,8848**). Sem pontos suficientes, pede recuperação e depois conferência.
+É uma heurística calibrada nestas fichas, não prova universal de identidade; costas comparam aparência, não rosto.
 
 **Pré-voo (X02 c1):** todo prompt passa por `library/prevoo.py` ao criar a ficha, ao preparar o envio e ao
 revisar o texto. Recusa nota interna (datas dd/mm, "elenco", siglas de tarefa, caminhos, nomes de arquivo),
@@ -1866,11 +1878,20 @@ não um novo lote de oito vistas. O resultado vira candidato novo de uma vista, 
 `variation_of`; nenhuma aprovação é herdada. A frente é reanexada quando não é o último resultado
 da conversa, para identificar qual imagem editar. Candidatos importados começam a conversa na primeira edição.
 
+**Refazer só esta vista** aparece sob as vistas avulsas de fichas Gemini web, inclusive prontas/aprovadas,
+exceto frente e folha. `POST /api/gemini-web/refazer-vista` recebe `candidate_id` e `view`; só a pessoa pode pedir.
+Usa a conversa guardada e anexa sempre a frente, sem regenerá-la. Outra refação na mesma conversa aguarda a
+atual terminar ou ser cancelada. O resultado é uma **nova ficha completa pendente**, ligada ao original,
+com apenas a vista escolhida trocada; outras imagens e prompts são copiados, não gerados. O original,
+suas decisões e os itens já aprovados na Biblioteca permanecem intactos; nenhuma aprovação é herdada.
+
 A extensão AlterLife Flow (**.45**, escuta ligada) faz uma imagem por vez no `gemini.google.com`.
 Guarda a URL `/u/N/app/<id>` na ficha; continua nela mesmo após reabrir o painel ou trocar a aba.
 Contexto novo só para outro personagem, conversa que falhou ou após **12 imagens**; então a frente
 recupera a identidade com “A imagem anexada é a frente deste personagem, só para manter a identidade; a pose
 e o ângulo pedidos a seguir são outros”.
+Na recuperação automática de identidade e em **Refazer só esta vista**, mantém a conversa original mesmo
+ao atingir 12 imagens; a frente anexada fornece a âncora. A migração **0060** guarda refação e retentativa.
 Modo **Imagens** pelo **+ → Criar imagem**, modelo e nível no seletor
 (padrão **3.8 Flash + Máx.**), proporção no botão **Proporção** (9:16 frente; 16:9 folha; 1:1 close/expressões).
 Anexa a referência por **+ → Enviar arquivos**; colar e soltar são reservas. Sem confirmação do modo,

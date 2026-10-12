@@ -24,6 +24,8 @@ export interface GeminiSheetRequest {
   image_url: string | null;
   /** Semelhança de pose com a frente (0–1); a partir de 0,12 a vista é “repetida”. */
   pose_similarity: number | null;
+  /** Correspondências locais por vista com a frente; null exige conferência humana. */
+  identity_scores?: Record<string, number | null>;
 }
 export interface GeminiSheet {
   id: string;

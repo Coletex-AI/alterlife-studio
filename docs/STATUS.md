@@ -1,5 +1,26 @@
 # STATUS — AlterLife Studio
 
+## X03 — Identidade por vista e refação isolada — 12/10/2026
+
+- Base `main` **5f19af7**; ramo `codex/x03-identidade-vista`, worktree `worktrees/x03-identidade-vista`.
+- Migração **0060** só em bancos temporários. Extensão intocada; sem integração, push, geração ou gasto.
+- Cada vista de personagem e os quatro recortes da folha são comparados com a frente: divergência recebe
+  uma retentativa na mesma conversa com frente anexada e traços reforçados; segunda divergência para para
+  conferência humana, sem candidato. Métricas e imagem recebida ficam visíveis.
+- Calibração real Maracujá/Valquíria: alegria errada SIFT **0,0205**; closes/expressões consistentes
+  **0,1342–0,3159**, limite **0,08**. Corpo **0,0131–0,1908**, limite **0,01**; distância HSV ≤ **0,45**.
+  No conjunto medido: **1/1 divergência detectada, 15/15 controles preservados**; não é prova universal.
+- **Refazer só esta vista**, API e botão: um pedido na conversa original, frente anexada, sem regenerá-la;
+  nova ficha completa pendente com apenas uma vista trocada. Original e decisões preservados.
+- Margem de recorte limitada ao meio do vão entre figuras; contatos reais corrigidos conferidos visualmente.
+- Verificação: backend ampliado **88 passaram**; depois dos últimos ajustes, Gemini/identidade/vistas
+  **59 passaram**, mais **1** caso de original aprovado. Frontend **76 arquivos / 651 testes**;
+  typecheck, build e ruff aprovados. Smoke Edge headless/mudo: 2 tentativas de identidade, 1 pedido
+  de refação, 6 vistas preservadas, nenhum overflow de botão/erro JS/requisição externa.
+- Relatório e evidências: `entrega-claude/frentes/codex-dev3/resultados/X03/`. Gemini logado e geração real
+  não exercitados; nenhuma alteração retroativa nas fichas reais.
+
+
 ## INT16 — U06 + X01 + R01, montagem sem aplicação
 
 - Base `main` **4215617**, ramo `claude/integracao-1110h`, worktree `worktrees/integracao-1110h`.

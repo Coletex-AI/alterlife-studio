@@ -167,6 +167,13 @@ Recusa para o lote sem repetir o texto. A pessoa revisa em `PUT /api/gemini-web/
 (`prompt`, `recover_identity` opcional); textos já recusados não são reenviados.
 `POST /api/gemini-web/fichas/preview` mostra prompts sem criar pedido (`kind`, `style`, `description`, `has_reference`).
 `POST /api/gemini-web/variacoes` continua a conversa com o ajuste e cria candidato de uma vista ligado ao original.
+`POST /api/gemini-web/refazer-vista` (`candidate_id`, `view`) é só humano: uma vista avulsa na conversa do
+personagem, com a frente anexada, sem gerar outra frente. Cria nova ficha completa pendente ligada ao original,
+preservando as outras vistas e o candidato anterior, sem herdar aprovação.
+Na chegada, cada vista de personagem (incluindo os recortes da folha) passa pela comparação de identidade com
+a frente. Divergência recebe uma retentativa na mesma conversa com anexo/traços reforçados; outra divergência
+para em `review`, sem candidato. `identity_scores` expõe a fração SIFT por vista; cor também é conferida.
+Sem evidência visual suficiente, nunca aprova silenciosamente. Limites e domínio medidos em `library/vistas.py`.
 
 Os passos são registrados pela extensão em `POST /api/ponte/gemini/pedidos/{id}/passos`, autenticada e somente
 pelo vínculo dono do pedido em envio. A fila do Flow não bloqueia a do Gemini, nem o contrário. Papéis são
