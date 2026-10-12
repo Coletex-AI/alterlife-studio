@@ -85,7 +85,7 @@ export function InfluencerPage({ projectId, entityId }: { projectId: string; ent
                         className={cx("entity-card", i.needs_review ? "entity-card--stale" : `entity-card--${i.status === "approved" ? "approved" : i.status === "rejected" ? "rejected" : "draft"}`)}
                       >
                         <span className="entity-card__image">
-                          <LibraryImage asset={i.master} alt={`Imagem-mestra de ${i.entity_name}`} />
+                          <LibraryImage asset={i.master} alt={`Imagem-mestra de ${i.entity_name}`} caption={`${i.entity_name} · imagem-mestra · Biblioteca`} />
                         </span>
                         <div className="entity-card__body">
                           <p className="entity-card__kind">

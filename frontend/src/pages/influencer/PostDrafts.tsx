@@ -7,6 +7,7 @@ import { api, errorMessage, urls } from "../../api/client";
 import type { InfluencerPostView, InfluencerProfileView, InfluencerSummary, MotionView, PostRoute } from "../../api/types";
 import { useToast } from "../../components/feedback";
 import { Button, EmptyState, Section, cx } from "../../components/ui";
+import { ImagePreview } from "../../components/ImageViewer";
 import { NavLink, paths, useLeaveGuard } from "../../navigation";
 import { MotionUsable } from "./MotionBank";
 import { DEFAULT_AI_LABEL, LibraryImage, VIEW_LABELS } from "./shared";
@@ -75,6 +76,12 @@ function PostEditor({
   const revision = profile?.revisions.find((r) => r.revision === draft.profileRevision) ?? null;
   const refs = new Map(profile?.options.references.map((r) => [r.id, r]) ?? []);
   const body = revision?.look.views.find((v) => v.view === "corpo_inteiro") ?? revision?.look.views[0];
+  const referenceImages = revision ? [revision.look.master_reference_id, ...revision.look.views.map(v => v.reference_id)].flatMap((refId, index) => {
+    const ref = refId ? refs.get(refId) : null;
+    if (!ref || ref.asset.availability !== "available") return [];
+    const label = index === 0 ? "Imagem-mestra" : VIEW_LABELS[revision.look.views[index - 1]!.view];
+    return [{ src: urls.asset(ref.asset.id), alt: label, caption: `${profile!.entity_name} · ${label} · ficha rev. ${revision.revision}` }];
+  }) : [];
   const fullCaption = draft.caption.trim() ? `${draft.caption.trim()}\n\n${draft.aiLabel.trim()}` : draft.aiLabel.trim();
 
   async function submit(event: FormEvent) {
@@ -218,12 +225,12 @@ function PostEditor({
       {revision && (
         <div className="influencer-compare" data-testid="post-compare">
           <figure>
-            <LibraryImage asset={revision.look.master_reference_id ? refs.get(revision.look.master_reference_id)?.asset : null} alt="Imagem-mestra" />
+            <LibraryImage asset={revision.look.master_reference_id ? refs.get(revision.look.master_reference_id)?.asset : null} alt="Imagem-mestra" images={referenceImages} />
             <figcaption>Imagem-mestra · ficha rev. {revision.revision}</figcaption>
           </figure>
           {body && (
             <figure>
-              <LibraryImage asset={refs.get(body.reference_id)?.asset} alt={VIEW_LABELS[body.view]} />
+              <LibraryImage asset={refs.get(body.reference_id)?.asset} alt={VIEW_LABELS[body.view]} images={referenceImages} />
               <figcaption>{VIEW_LABELS[body.view]}</figcaption>
             </figure>
           )}
@@ -234,7 +241,7 @@ function PostEditor({
                 <figcaption>Movimento · {motion.compat.aspect_label}</figcaption>
               </figure>
               <figure className="influencer-compare__sheet">
-                <img src={urls.motionFile(motion.id, "folha", motion.derived.revision)} alt="Folha de quadros do movimento" />
+                <ImagePreview src={urls.motionFile(motion.id, "folha", motion.derived.revision)} alt="Folha de quadros do movimento" caption={`${motion.title} · folha de quadros · ${motion.origin}`} />
                 <figcaption>Compare enquadramento, corpo e mãos</figcaption>
               </figure>
             </>
@@ -335,7 +342,7 @@ export function PostDrafts({
               )}
               {p.video_candidates?.filter(candidate => candidate.review === "approved").map(candidate => <p key={candidate.request_id}>
                 <a href={candidate.video_url}>Vídeo aprovado · {candidate.engine}</a>
-                {" · "}<a href={candidate.sheet_url}>Folha 1 q/s</a>
+                {" · "}<ImagePreview src={candidate.sheet_url} alt="Folha 1 q/s" caption={`Post ${p.id} · folha 1 q/s · ${candidate.engine}`}>Folha 1 q/s</ImagePreview>
               </p>)}
               <div className="button-row">
                 <Button size="sm" variant="ghost" icon={PenLine} onClick={() => setEditing(p)}>

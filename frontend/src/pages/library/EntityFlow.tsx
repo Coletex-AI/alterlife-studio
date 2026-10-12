@@ -9,6 +9,7 @@ import { useConfirm, useToast } from "../../components/feedback";
 import { approvedBy, ReviewCard, StatusBadge } from "../../components/ReviewStatus";
 import { RevisionHistory } from "../../components/RevisionHistory";
 import { Button, Callout, cx } from "../../components/ui";
+import { ImagePreview } from "../../components/ImageViewer";
 import { useReportDirty, type MarkDirty } from "../../lib/dirty";
 import { ENTITY_KIND_ORDER, ENTITY_KINDS, LIBRARY_CHANGE_KINDS } from "../../lib/labels";
 import { formatRange } from "../../lib/time";
@@ -670,7 +671,7 @@ function ReviewStep({ workspace, entity, mark, onChanged, footer }: { workspace:
                 <li key={variant?.id ?? "principal"} className="appearance-card">
                   <div className="appearance-card__image">
                     {image ? (
-                      <img src={urls.asset(image.asset.id)} alt={image.caption || `Imagem de ${appearanceName(entity, variant?.id)}`} loading="lazy" />
+                      <ImagePreview src={urls.asset(image.asset.id)} alt={image.caption || `Imagem de ${appearanceName(entity, variant?.id)}`} images={images.filter(r => r.asset.availability === "available").map(r => ({ src: urls.asset(r.asset.id), alt: r.caption || entity.name, caption: `${entity.name} · ${r.caption || "referência"} · Biblioteca` }))} />
                     ) : (
                       <span className="appearance-card__noimage">
                         <ImageOff aria-hidden="true" size={18} strokeWidth={1.75} />

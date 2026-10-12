@@ -4,6 +4,7 @@ import { api, errorMessage } from "../../api/client";
 import type { InfluencerPostView, InfluencerSummary, MotionView } from "../../api/types";
 import { usd, type SwapConfig, type SwapIntent, type SwapPerson, type SwapRequest } from "../../api/swaps";
 import { Button, Callout, EmptyState, Section } from "../../components/ui";
+import { ImagePreview } from "../../components/ImageViewer";
 import { DIRECTOR_LABELS } from "../../lib/labels";
 import { NavLink, paths } from "../../navigation";
 import { useResource } from "../../lib/useResource";
@@ -51,8 +52,8 @@ export function ResultCard({ request: r, act, busy, redo, originalUrl }: {
       </div>
       <details><summary>Referências e quadros para comparar</summary>
         {r.people.map((p, i) => <div key={i}><p>{p.name} · ficha rev. {p.revision}</p>
-          <div className="swap-images">{p.images.map(image => <img key={image.asset_id} src={image.url} alt={`Referência aprovada de ${p.name}`} />)}</div></div>)}
-        {r.sheet_url && <img className="swap-sheet" src={r.sheet_url} alt="Folha do resultado, 1 quadro por segundo" />}
+          <div className="swap-images">{p.images.map(image => <ImagePreview key={image.asset_id} src={image.url} alt={`Referência aprovada de ${p.name}`} images={p.images.map((im, n) => ({ src: im.url, alt: `Referência aprovada de ${p.name}`, caption: `${p.name} · referência ${n + 1} · ficha rev. ${p.revision}` }))} />)}</div></div>)}
+        {r.sheet_url && <ImagePreview className="swap-sheet" src={r.sheet_url} alt="Folha do resultado, 1 quadro por segundo" caption={`Post ${r.post_id} · folha do resultado · ${r.engine}`} />}
       </details>
       {r.review === "candidate" && <>
         <p>Confira rosto, cabelo, corpo, roupa e traço-marca. O simulado é uma sobreposição, não uma troca de identidade.</p>

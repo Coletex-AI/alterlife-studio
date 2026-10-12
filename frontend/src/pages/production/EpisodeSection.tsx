@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api, errorMessage } from "../../api/client";
 import { Button, Callout, Section } from "../../components/ui";
+import { ImagePreview } from "../../components/ImageViewer";
 import { DIRECTOR_LABELS, EPISODE_STAGE_LABELS, EPISODE_STEP_STATES } from "../../lib/labels";
 import { useResource } from "../../lib/useResource";
 import { NavLink, paths } from "../../navigation";
@@ -79,7 +80,7 @@ export function EpisodeSection({ projectId }: { projectId: string }) {
       <details><summary>Revisão e refações ({state.redos.length})</summary>
         {Object.entries(state.scenes).map(([code, scene]) => <div key={code}><h3>{code}</h3>
           {scene.warnings?.map(w => <p key={w}>{w}</p>)}
-          {scene.identity?.map(sheet => <a key={sheet.result_id} href={sheet.url} target="_blank" rel="noreferrer">Identidade {sheet.result_id.slice(0, 8)} · </a>)}
+          {scene.identity?.map(sheet => <ImagePreview key={sheet.result_id} src={sheet.url} alt={`Identidade ${sheet.result_id.slice(0, 8)}`} caption={`${code} · identidade · episódio`}>Identidade {sheet.result_id.slice(0, 8)} · </ImagePreview>)}
           {scene.review && <p>Folha densa: {scene.review.interval_s} s · {scene.review.sheet}</p>}
         </div>)}
         {state.redos.map((redo, i) => <p key={i}><strong>{redo.scene} · {redo.kind}</strong>: {redo.reason}<br />Frase culpada: {redo.culprit}<br />Patch: {redo.prompt_patch}</p>)}

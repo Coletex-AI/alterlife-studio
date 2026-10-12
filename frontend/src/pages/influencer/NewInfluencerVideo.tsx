@@ -10,6 +10,7 @@ import { api, errorMessage, urls } from "../../api/client";
 import { usd, type SwapRequest } from "../../api/swaps";
 import type { HubInfluencer, MotionChecks, MotionRights, MotionView } from "../../api/types";
 import { Button, Callout, EmptyState, Stepper, cx } from "../../components/ui";
+import { ImagePreview } from "../../components/ImageViewer";
 import { useFlowStatus } from "../../lib/useFlowStatus";
 import { formatSeconds, formatSecondsInput, parseTimeToUs } from "../../lib/time";
 import { useResource } from "../../lib/useResource";
@@ -214,14 +215,16 @@ function Who({ items, chosen, pick }: { items: HubInfluencer[]; chosen: HubInflu
     <ul className="inf-picks" data-testid="video-who">
       {items.map((i) => (
         <li key={i.entity_id} className={cx("inf-pick", chosen?.entity_id === i.entity_id && "is-chosen", !i.ready && "is-blocked")}>
+          <div className="inf-pick__row">
+          <span className="inf-pick__image"><LibraryImage asset={i.master} alt={`Imagem de ${i.entity_name}`} caption={`${i.entity_name} · imagem-mestra · Biblioteca`} /></span>
           <button type="button" className="inf-pick__main" disabled={!i.ready} onClick={() => pick(i)} aria-pressed={chosen?.entity_id === i.entity_id}>
-            <span className="inf-pick__image"><LibraryImage asset={i.master} alt="" /></span>
             <span className="inf-pick__text">
               <strong>{i.entity_name}</strong>
               {i.ready ? <span className="ws-badge ws-badge--ok">Pronto para vídeos</span> : <span className="ws-badge ws-badge--warn">Ficha incompleta</span>}
               <span className="ws-meta-note">{i.project_name}</span>
             </span>
           </button>
+          </div>
           {!i.ready && (
             <span className="inf-pick__fix">
               <Why>{`Ainda não pode fazer vídeos. Falta: ${i.missing[0] ?? "aprovar a ficha"}`}</Why>
@@ -282,7 +285,7 @@ function Review({ request, motion, onRedo, onReviewed }: {
           <figure className="inf-ref"><video className="inf-video" src={urls.motionFile(motion.id, "trecho", motion.derived.revision)} controls muted preload="metadata" /><figcaption>Vídeo de movimento</figcaption></figure>
         )}
         <figure className="inf-ref"><video className="inf-video" src={request.video_url!} controls preload="metadata" data-testid="video-result" /><figcaption>Resultado</figcaption></figure>
-        <figure className="inf-ref inf-ref--wide"><img src={request.sheet_url!} alt="Folha do resultado, 1 quadro por segundo" /><figcaption>Folha de conferência · 1 quadro por segundo</figcaption></figure>
+        <figure className="inf-ref inf-ref--wide"><ImagePreview src={request.sheet_url!} alt="Folha do resultado, 1 quadro por segundo" caption={`Post ${request.post_id} · folha do resultado · ${request.engine}`} /><figcaption>Folha de conferência · 1 quadro por segundo</figcaption></figure>
       </div>
       <label className="field">
         <span className="field__label">Comentário (obrigatório para aprovar ou refazer; fica no histórico)</span>

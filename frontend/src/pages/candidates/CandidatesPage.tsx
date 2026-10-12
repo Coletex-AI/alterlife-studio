@@ -9,6 +9,7 @@ import { antigravityFolder } from "../../api/candidates";
 import { useToast } from "../../components/feedback";
 import { Button, Callout, EmptyState, cx } from "../../components/ui";
 import { showDestination } from "../../components/ShowDestination";
+import { ImagePreview } from "../../components/ImageViewer";
 import { formatDateTime } from "../../lib/time";
 import { useResource } from "../../lib/useResource";
 import { NavLink, paths } from "../../navigation";
@@ -275,6 +276,7 @@ function CandidateCard({
   const [text, setText] = useState("");
   const open = c.state === "pending" || c.state === "variation";
   const chosen = projectId || projects[0]?.id || "";
+  const images = c.views.map(v => ({ src: v.url, alt: `${c.name}: ${v.label}`, caption: `${c.name} · ${v.label} · ${c.origin_label}` }));
   return (
     <article id={`candidate-${c.id}`} className={cx("cand-card", comparing && "is-comparing")} data-testid="cand-card" aria-label={c.name}>
       <header className="cand-card__head">
@@ -295,7 +297,7 @@ function CandidateCard({
       <div className="cand-views" style={{ gridTemplateColumns: `repeat(${Math.min(c.views.length, 4)}, minmax(0, 1fr))` }}>
         {c.views.map((v) => (
           <figure key={v.view} className="cand-view">
-            <a href={v.url} target="_blank" rel="noreferrer"><img src={v.url} alt={`${c.name}: ${v.label}`} loading="lazy" width={v.width} height={v.height} /></a>
+            <ImagePreview src={v.url} alt={`${c.name}: ${v.label}`} images={images} width={v.width} height={v.height} />
             <figcaption>{v.label}{v.seed !== null ? <small> · seed {v.seed}</small> : null}</figcaption>
           </figure>
         ))}
@@ -308,7 +310,7 @@ function CandidateCard({
         <div className="cand-facts__ref">
           <dt>Referência</dt>
           <dd>
-            {c.reference.url ? <img src={c.reference.url} alt="Imagem de referência usada" width={40} height={40} /> : null}
+            {c.reference.url ? <ImagePreview src={c.reference.url} alt="Imagem de referência usada" caption={`${c.name} · referência · ${c.origin_label}`} width={40} height={40} /> : null}
             <span>{c.reference.descricao || c.reference.arquivo || "enviada"}{c.reference.sha256 ? <small> · {c.reference.sha256.slice(0, 12)}</small> : null}</span>
           </dd>
         </div>
@@ -409,7 +411,7 @@ function Comparison({ candidates, onRemove }: { candidates: Candidate[]; onRemov
             </div>
             {columns.map((col) => {
               const v = c.views.find((x) => x.view === col.view);
-              return v ? <img key={col.view} src={v.url} alt={`${c.name}: ${col.label}`} loading="lazy" /> : <span key={col.view} className="cand-compare__missing">sem esta vista</span>;
+              return v ? <ImagePreview key={col.view} src={v.url} alt={`${c.name}: ${col.label}`} images={c.views.map(view => ({ src: view.url, alt: `${c.name}: ${view.label}`, caption: `${c.name} · ${view.label} · ${c.origin_label}` }))} /> : <span key={col.view} className="cand-compare__missing">sem esta vista</span>;
             })}
           </div>
         ))}

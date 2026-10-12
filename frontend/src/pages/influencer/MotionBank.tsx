@@ -7,6 +7,7 @@ import { api, errorMessage, urls } from "../../api/client";
 import type { MotionChecks, MotionKind, MotionRights, MotionView } from "../../api/types";
 import { useToast } from "../../components/feedback";
 import { Button, EmptyState, Section, cx } from "../../components/ui";
+import { ImagePreview } from "../../components/ImageViewer";
 import { DIRECTOR_LABELS } from "../../lib/labels";
 import { formatSeconds, formatSecondsInput, parseTimeToUs } from "../../lib/time";
 import { RIGHTS_OPTIONS } from "./shared";
@@ -192,10 +193,11 @@ export function MotionEditor({ motion, onSaved }: { motion: MotionView; onSaved:
               preload="metadata"
               aria-label={`Trecho de ${motion.title}`}
             />
-            <img
+            <ImagePreview
               className="influencer-motion__sheet"
               src={urls.motionFile(motion.id, "folha", derivedRevision)}
               alt={`Folha de quadros do trecho (${motion.derived.sheet_fps} por segundo)`}
+              caption={`${motion.title} · folha de quadros · ${motion.origin}`}
             />
           </>
         ) : (
@@ -309,7 +311,7 @@ export function MotionBank({ projectId, motions, reload }: { projectId: string; 
             <li key={m.id} className={cx("influencer-motion", !m.compat.usable && "is-blocked")} data-testid={`motion-${m.id}`}>
               <div className="influencer-motion__row">
                 {m.derived ? (
-                  <img className="influencer-motion__thumb" src={urls.motionFile(m.id, "miniatura", m.derived.revision)} alt="" />
+                  <ImagePreview className="influencer-motion__thumb" src={urls.motionFile(m.id, "miniatura", m.derived.revision)} alt={`Capa de ${m.title}`} caption={`${m.title} · capa · ${m.origin}`} />
                 ) : (
                   <span className="influencer-motion__thumb influencer-image--missing">sem trecho</span>
                 )}

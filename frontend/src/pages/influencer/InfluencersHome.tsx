@@ -5,6 +5,7 @@ import { useState } from "react";
 import { api, errorMessage } from "../../api/client";
 import type { HubCharacter, HubInfluencer, InfluencerHub } from "../../api/types";
 import { Button, Callout, Section, cx } from "../../components/ui";
+import { ImagePreview } from "../../components/ImageViewer";
 import { useResource } from "../../lib/useResource";
 import { NavLink, paths, useNavigation } from "../../navigation";
 import { MotionImport } from "./MotionBank";
@@ -17,7 +18,7 @@ function InfluencerCard({ item }: { item: HubInfluencer }) {
   return (
     <li className={cx("entity-card", item.ready ? "entity-card--approved" : "entity-card--draft")} data-testid="hub-influencer" data-name={item.entity_name}>
       <span className="entity-card__image">
-        <LibraryImage asset={item.master} alt={`Imagem principal de ${item.entity_name}`} />
+        <LibraryImage asset={item.master} alt={`Imagem principal de ${item.entity_name}`} caption={`${item.entity_name} · principal · Biblioteca`} />
       </span>
       <div className="entity-card__body">
         <h3 className="entity-card__name">{item.entity_name}</h3>
@@ -57,7 +58,7 @@ function CharacterRow({ item }: { item: HubCharacter }) {
   return (
     <li className="inf-character" data-testid="hub-character">
       <span className="inf-character__image">
-        <LibraryImage asset={item.image} alt={`Imagem de ${item.name}`} />
+        <LibraryImage asset={item.image} alt={`Imagem de ${item.name}`} caption={`${item.name} · referência · Biblioteca`} />
       </span>
       <span className="inf-character__text">
         <strong>{item.name}</strong>
