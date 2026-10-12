@@ -265,6 +265,44 @@ def test_ficha_fica_no_navegador_que_comecou_ate_ele_sumir(setup, db):
     assert taken["action"] == "send" and taken["task"]["sheet_id"] == made["id"]
 
 
+def test_dono_mudado_para_flow_nao_prende_ficha_com_batimento_ativo(setup):
+    client, edge = setup
+    edge_id = client.get("/api/flow-ponte").json()["links"][0]["id"]
+    chrome = FakeExtension(client, origin="chrome-extension://" + "c" * 32)
+    chrome.pair(client.post("/api/flow-ponte/codigo").json()["code"])
+    made = sheet(client, views=["frente", "close"])
+    front = nxt(edge)["task"]
+    assert deliver(edge, front, image_for(front)).status_code == 200
+    assert client.put(f"/api/flow-ponte/vinculos/{edge_id}/papel", json={"role": "flow"}).status_code == 204
+    edge.beat()
+    assert nxt(edge)["action"] == "wait"
+    taken = nxt(chrome)
+    assert taken["action"] == "send"
+    assert taken["task"]["sheet_id"] == made["id"]
+    assert taken["task"]["view"] == "close"
+
+
+def test_dono_que_assumiu_ficha_permanece_dono_quando_primeiro_volta(setup, db):
+    client, edge = setup
+    edge_id = client.get("/api/flow-ponte").json()["links"][0]["id"]
+    chrome = FakeExtension(client, origin="chrome-extension://" + "c" * 32)
+    chrome.pair(client.post("/api/flow-ponte/codigo").json()["code"])
+    made = sheet(client, views=["frente", "close", "expressao-alegria"])
+    front = nxt(edge)["task"]
+    assert deliver(edge, front, image_for(front)).status_code == 200
+    with db.transaction() as conn:
+        conn.execute("UPDATE bridge_links SET last_seen_at = '2026-01-01T00:00:00.000Z' WHERE id = ?", (edge_id,))
+    close = nxt(chrome)["task"]
+    assert deliver(chrome, close, image_for(close)).status_code == 200
+    chrome.beat()
+    edge.beat()
+    assert nxt(edge)["action"] == "wait"
+    taken = nxt(chrome)
+    assert taken["action"] == "send"
+    assert taken["task"]["sheet_id"] == made["id"]
+    assert taken["task"]["view"] == "expressao-alegria"
+
+
 def test_papeis_filas_independentes_e_vez_global_entre_navegadores(settings, db, store, monkeypatch):
     from test_vez_global_flow import _mundo, _running
 

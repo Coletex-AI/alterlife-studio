@@ -22,6 +22,8 @@
  * - Seletores atualizados para o Flow (set/2026).
  */
 (function () {
+  if (globalThis.__alterlifeContent) return;
+  globalThis.__alterlifeContent = true;
   const LOG_PREFIX = "[AlterLife Flow]";
   const SELECTORS = globalThis.FLOW_BATCH_DEFAULT_SELECTORS;
   const BATCH_PATH = "/_/AiSandboxAngularFrontend/data/batchexecute";
