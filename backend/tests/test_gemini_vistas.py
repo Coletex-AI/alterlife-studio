@@ -5,7 +5,9 @@ Fixtures (tests/fixtures/gemini-vistas), todas geradas no Gemini web de Coletex:
 - gerado1.jpg: a “3/4” que saiu igual à frente (prompt antigo com a frente anexada e “mantenha exatamente”);
 - result45.jpg: o prompt novo na mesma conversa — girou só ~20°, rosto ainda de frente;
 - folha16.jpg: folha de 4 vistas com Proporção 16:9 no botão (aprovada por Coletex);
-- rfolha.jpg: a mesma folha pedida com o botão em 9:16 (veio espremida).
+- rfolha.jpg: a mesma folha pedida com o botão em 9:16 (veio espremida);
+- folha-sombra.jpg: folha do Seu Maracujá (12/10 10:10) com sombras no chão ligando as figuras;
+- folha-valquiria.jpg: folha da Valquíria (12/10 10:13), que já recortava certo.
 """
 
 from __future__ import annotations
@@ -106,8 +108,19 @@ def test_folha_real_tem_4_recortes_e_nenhum_repete_a_frente():
     for crop in crops[1:]:
         assert vistas.vista_repetida(front, crop.png)[0] is False
         assert vistas.vista_repetida(crops[0].png, crop.png)[0] is False
-    with pytest.raises(ValueError, match="1 figura"):
+    # Espremida (figuras encostadas): recusada. Separa no máximo o 1º vão (barras dos vestidos, finas como sombra).
+    with pytest.raises(ValueError, match=r"achei [12] figura\(s\)"):
         vistas.recortar_folha(real("rfolha.jpg"))
+
+
+@pytest.mark.parametrize("arquivo", ["folha-sombra.jpg", "folha-valquiria.jpg"])
+def test_sombra_no_chao_nao_junta_figuras_da_folha(arquivo):
+    # Maracujá (12/10 10:10): a sombra no chão ligava a 1ª à 2ª figura e o recorte achou 3. Valquíria: já passava.
+    crops = vistas.recortar_folha(real(arquivo))
+    assert [c.vista for c in crops] == ["frente", "tres-quartos", "perfil", "costas"]
+    larguras = [c.caixa[2] - c.caixa[0] for c in crops]
+    assert max(larguras) < 1.8 * min(larguras)  # nenhuma caixa com duas figuras
+    assert [c.caixa[0] for c in crops] == sorted(c.caixa[0] for c in crops)
 
 
 def test_vista_igual_a_frente_e_giro_fraco_sao_recusados():

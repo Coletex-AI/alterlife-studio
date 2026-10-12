@@ -74,10 +74,47 @@ def colunas_das_figuras(img: np.ndarray) -> list[tuple[int, int]]:
     return [(a, b) for a, b in juntos if b - a >= largura * 0.04]
 
 
+def _dividir_nos_vales(img: np.ndarray, colunas: list[tuple[int, int]], alvo: int) -> list[tuple[int, int]]:
+    """Faltando figuras, separa a faixa mais larga no vale mais fundo entre dois corpos.
+
+    A sombra no chão liga figuras vizinhas (folha do Maracujá, 12/10: achou 3). Só divide onde o que sobra na coluna
+    é uma faixa fina junto ao chão (sombra). Figuras encostadas de verdade (``rfolha.jpg``, vestidos se tocando) não
+    são cortadas: continuam recusadas.
+    """
+    m = _mascara(img)
+    janela = max(3, m.shape[1] // 200)
+    ocupacao = np.convolve(m.sum(axis=0) / m.shape[0], np.ones(janela) / janela, mode="same")
+    colunas = list(colunas)
+    while 0 < len(colunas) < alvo:
+        i = max(range(len(colunas)), key=lambda k: colunas[k][1] - colunas[k][0])
+        a, b = colunas[i]
+        margem = (b - a) // 5
+        miolo = ocupacao[a + margem : b - margem]
+        if not len(miolo):
+            break
+        x = a + margem + int(np.argmin(miolo))
+        linhas = np.nonzero(m[:, a:b].any(axis=1))[0]
+        topo, chao = int(linhas.min()), int(linhas.max())
+        altura = max(1, chao - topo)
+        sombra = np.nonzero(m[:, x])[0]
+        if len(sombra) and (
+            sombra.max() - sombra.min() > SOMBRA_ALTURA_MAXIMA * altura
+            or sombra.min() < chao - SOMBRA_FAIXA_DO_CHAO * altura
+        ):
+            break
+        colunas[i : i + 1] = [(a, x), (x, b)]
+    return colunas
+
+
+# Medido na folha do Maracujá: no vale, a sombra ocupa 11 px (1,6% da altura das figuras), a 12% do chão.
+SOMBRA_ALTURA_MAXIMA = 0.08
+SOMBRA_FAIXA_DO_CHAO = 0.2
+
+
 def recortar_folha(dados: bytes) -> list[Recorte]:
     """As 4 vistas da folha, na ordem frente, 3/4, perfil, costas. ``ValueError`` se não forem exatamente 4."""
     img = _decodificar(dados)
-    colunas = colunas_das_figuras(img)
+    colunas = _dividir_nos_vales(img, colunas_das_figuras(img), len(VISTAS_DA_FOLHA))
     if len(colunas) != len(VISTAS_DA_FOLHA):
         raise ValueError(f"achei {len(colunas)} figura(s) na folha, não {len(VISTAS_DA_FOLHA)}")
     altura, largura = img.shape[:2]
