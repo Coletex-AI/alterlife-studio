@@ -136,7 +136,7 @@
       const r = await tabs.sendMessage(conversa.aba.id, {
         type: "AL_GEMINI_GERAR", prompt: preparado.prompt, refs: preparado.references, prazo_ms: 300000,
         id: task.id,
-        modelo: task.model, nivel: task.level_label, proporcao: task.aspect,
+        modelo: task.model, nivel: task.level_label, proporcao: task.aspect, refazer_pro: !!task.redo_pro,
       })
         .catch((e) => ({ ok: false, etapa: "aba", error: "a aba do Gemini não respondeu: " + String(e?.message || e) }));
       const contaUsada = Number.isInteger(r?.conta) ? r.conta : conta;
@@ -190,7 +190,7 @@
       }
       const blob = await (await fetch(imagem.dataUrl)).blob();
       const sha = await U.sha256Hex(await blob.arrayBuffer());
-      const como = [imagem.como, r.anexo ? "anexo " + r.anexo : null].filter(Boolean).join("; ");
+      const como = [imagem.como, r.refeito_pro ? "refeito com o Pro" : null, r.anexo ? "anexo " + r.anexo : null].filter(Boolean).join("; ");
       registrarPasso({ t: new Date().toISOString(), passo: "entregando bytes ao Estúdio", detalhe: `SHA-256 ${sha}` });
       await passosPendentes;
       const entregue = await chamar(`/api/ponte/gemini/pedidos/${encodeURIComponent(task.id)}/resultado`, {

@@ -52,7 +52,7 @@ const ENVIAR = "button[aria-label='Enviar mensagem']";
 const RECUSA = "Não consigo gerar a imagem solicitada devido às políticas de fornecedores de conteúdo terceirizados.";
 
 /** Telas g1–g3: menus +, modelo/nível e Proporção; upload pela entrada de arquivo, sem estilo pronto. */
-function gemini(resposta: "imagem" | "limite" | "texto" | "recusa", { aceitaAnexo = true, menuUpload = true, selecionaNivel = true, proporcaoNoBotao = true } = {}) {
+function gemini(resposta: "imagem" | "limite" | "texto" | "recusa", { aceitaAnexo = true, menuUpload = true, selecionaNivel = true, proporcaoNoBotao = true, refazPro = false } = {}) {
   document.body.innerHTML = `
     <chat-window><model-response><img src="https://lh3.googleusercontent.com/gg/antiga=s1024"></model-response></chat-window>
     <input-area-v2><div class="text-input-field">
@@ -65,7 +65,7 @@ function gemini(resposta: "imagem" | "limite" | "texto" | "recusa", { aceitaAnex
     <button id="proporcao">Proporção</button><button id="estilo">Cinematográfico</button>`;
   const ed = document.querySelector<HTMLElement>(".ql-editor")!;
   const enviar = document.querySelector<HTMLButtonElement>(ENVIAR)!;
-  const s = { cliques: 0, anexos: 0, enviado: "", modelo: "3.5 Flash Lite", nivel: "Mín.", proporcao: "1:1", estilos: 0, uploads: 0 };
+  const s = { cliques: 0, anexos: 0, enviado: "", modelo: "3.5 Flash Lite", nivel: "Mín.", proporcao: "1:1", estilos: 0, uploads: 0, refeitos: 0, proporcaoAoRefazer: "" };
   const preview = () => {
     if (!aceitaAnexo) return;
     s.anexos++;
@@ -81,6 +81,7 @@ function gemini(resposta: "imagem" | "limite" | "texto" | "recusa", { aceitaAnex
       b.setAttribute("role", "menuitemradio");
       b.setAttribute("aria-checked", String(marcados.includes(texto)));
       b.textContent = texto;
+      if (texto === "Refazer com o Pro") b.setAttribute("data-x", "2000"); // alvo da entrada confiável simulada
       b.onclick = () => { clicar(texto); fechar(); };
       overlay.appendChild(b);
     }
@@ -135,6 +136,20 @@ function gemini(resposta: "imagem" | "limite" | "texto" | "recusa", { aceitaAnex
       r.innerHTML = resposta === "imagem" ? `Aqui está.<single-image><img src="${GERADA}${s.cliques > 1 ? '&n=' + s.cliques : ''}"></single-image>`
         : resposta === "limite" ? "Posso criar mais imagens quando seu limite for redefinido. Tente amanhã."
         : resposta === "recusa" ? RECUSA : "Resposta apenas textual.";
+      if (resposta === "imagem" && refazPro) {
+        // Menu ⋯ da resposta (tela de Coletex, 12/10): “Refazer com o Pro” troca a imagem desta resposta.
+        const mais = document.createElement("button");
+        mais.setAttribute("aria-label", "Mais opções");
+        mais.setAttribute("data-x", "1000");
+        mais.innerHTML = `<mat-icon fonticon="more_vert"></mat-icon>`;
+        mais.onclick = () => menu(["Ramificar em uma nova conversa", "Copiar imagem", "Baixar imagem", "Refazer com o Pro", "Mostrar etapas do raciocínio"], (t) => {
+          if (t !== "Refazer com o Pro") return;
+          s.refeitos++;
+          s.proporcaoAoRefazer = s.proporcao;
+          setTimeout(() => { r.querySelector("img")!.setAttribute("src", `${GERADA}&pro=${s.refeitos}`); }, 150);
+        });
+        r.appendChild(mais);
+      }
     }, 150);
   });
   return s;
@@ -149,9 +164,11 @@ function carregar() {
       id: "ext",
       onMessage: { addListener: (fn: Listener) => (listener = fn) },
       // Entrada confiável: o service worker clica no ponto pedido (aqui, no botão de enviar).
-      sendMessage: async (m: { type: string }) => {
+      sendMessage: async (m: { type: string; x?: number }) => {
         if (m.type !== "AL_TRUSTED_INPUT") return { ok: false };
-        document.querySelector<HTMLButtonElement>(ENVIAR)!.click();
+        // Clica no elemento do ponto pedido (data-x marca alvos além do botão de enviar).
+        const alvo = [...document.querySelectorAll<HTMLElement>("[data-x]")].find((el) => Number(el.dataset.x) + 150 === m.x);
+        (alvo ?? document.querySelector<HTMLButtonElement>(ENVIAR)!).click();
         return { ok: true, anexou: true };
       },
     },
@@ -169,7 +186,10 @@ describe("gemini.js no Gemini simulado", { timeout: 20000 }, () => {
   beforeEach(() => {
     Object.assign(G, { DataTransfer: FakeDataTransfer, ClipboardEvent: FakeClipboardEvent, DragEvent: FakeDragEvent });
     const rect = { left: 0, top: 0, right: 300, bottom: 300, width: 300, height: 300, x: 0, y: 0, toJSON() {} } as DOMRect;
-    Element.prototype.getBoundingClientRect = () => rect;
+    Element.prototype.getBoundingClientRect = function (this: Element) {
+      const x = Number(this.getAttribute("data-x") || 0);
+      return { ...rect, left: x, x, right: x + 300 } as DOMRect;
+    };
     Element.prototype.getClientRects = () => [rect] as unknown as DOMRectList; // basta ter um retângulo
     Object.defineProperty(HTMLImageElement.prototype, "naturalWidth", { configurable: true, get: () => 1024 });
     Object.defineProperty(HTMLImageElement.prototype, "naturalHeight", { configurable: true, get: () => 1024 });
@@ -234,6 +254,22 @@ describe("gemini.js no Gemini simulado", { timeout: 20000 }, () => {
     expect(s).toMatchObject({ cliques: 3, anexos: 1, enviado: "Deixe o nariz ainda maior." });
   });
 
+
+  it("folha: ⋯ → Refazer com o Pro na mesma resposta, com a proporção conferida; o resultado do Pro é o que vale", async () => {
+    const s = gemini("imagem", { refazPro: true });
+    const r = await carregar()({ ...PEDIDO, proporcao: "16:9", refazer_pro: true });
+    expect(r).toMatchObject({ ok: true, src: GERADA + "&pro=1", refeito_pro: true, modo: "Pro (Refazer com o Pro)", proporcao_lida: "16:9" });
+    expect(s).toMatchObject({ cliques: 1, refeitos: 1, proporcaoAoRefazer: "16:9" });
+  });
+
+  it("sem a opção Refazer com o Pro: fica a imagem original e a trilha diz por quê", async () => {
+    const s = gemini("imagem");
+    const r = await carregar()({ ...PEDIDO, proporcao: "16:9", refazer_pro: true });
+    expect(r).toMatchObject({ ok: true, src: GERADA, refeito_pro: false });
+    expect(s).toMatchObject({ cliques: 1, refeitos: 0 });
+    const passos = r.passos as { passo: string; ok: boolean; detalhe: string }[];
+    expect(passos.find((p) => p.passo === "Refazer com o Pro")).toMatchObject({ ok: false });
+  });
 
   it("anexo que não aparece na caixa: não envia", async () => {
     const s = gemini("imagem", { aceitaAnexo: false });
