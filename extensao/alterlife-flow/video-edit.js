@@ -22,7 +22,11 @@
     const actual = D.lerMidias();
     if (actual.length !== expected.length || new Set(actual.map(a => a.file_id)).size !== actual.length ||
         actual.some(a => !a.loaded || !a.file_id) || expected.filter(a => a.kind === "video").length !== 1) {
-      throw new Error("Anexos ausentes, duplicados ou ilegíveis; nada enviado.");
+      // T49: diz o que foi lido, para o Monitor mostrar qual condição falhou.
+      const lido = actual.map(a => `${a.kind}:${a.file_id || "sem id"}:${a.loaded ? "carregado" : "não carregado"}`).join(", ") || "nenhum";
+      let html = "";
+      try { html = (D.resumoAnexos?.() || []).join(" | ").slice(0, 600); } catch { /* diagnóstico nunca impede o erro */ }
+      throw new Error(`Anexos ausentes, duplicados ou ilegíveis; nada enviado. Lido: ${lido}; esperado: ${expected.length}. ${html}`);
     }
     // O Flow pode agrupar ou ordenar os tipos. O recibo segue o pacote, vinculado pelos ids e tipos lidos.
     return expected.map((e, position) => {

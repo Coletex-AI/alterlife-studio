@@ -195,7 +195,8 @@
   // “não carregou”). Vale imagem carregada, <video> com quadro/poster, <canvas> ou miniatura por background-image;
   // indicador de progresso no chip continua contando como “ainda não”.
   const anexoCarregado = (chip) => {
-    if (chip.querySelector("[role='progressbar'], mat-progress-bar, mat-progress-spinner")) return false;
+    // T49: sem a regra "indicador de progresso = não carregado" da T45: no Flow real o chip de vídeo mostra um
+    // indicador enquanto processa, mesmo com a miniatura pronta (a .37, sem a regra, passou do passo 2 às 21:44).
     const img = chip.querySelector("img");
     if (img && img.complete && img.naturalWidth > 0) return true;
     const video = chip.querySelector("video");
@@ -207,8 +208,7 @@
   // T48: o vídeo só vale com o id do arquivo já legível no chip (11/10 21:56: aceito cedo demais, a conferência seguinte
   // achou o anexo "ilegível").
   const idDoChip = (chip) => { const img = chip.querySelector("img, video"); return idDoArquivo(img && (img.currentSrc || img.src || img.poster)); };
-  const anexoPronto = (chip) => anexoCarregado(chip) ||
-    (chip.matches(S.videoChip) && !!idDoChip(chip) && !chip.querySelector("[role='progressbar'], mat-progress-bar, mat-progress-spinner"));
+  const anexoPronto = (chip) => anexoCarregado(chip) || (chip.matches(S.videoChip) && !!idDoChip(chip));
   /** Para o Monitor: o começo do HTML do chip, quando ele não é reconhecido como carregado. */
   const resumoChip = (chip) => (chip?.outerHTML || "").replace(/\s+/g, " ").slice(0, 400);
   /**
@@ -1805,7 +1805,8 @@
   // F2-37 compartilha subida capturada, configuração e recuperação/download; nenhuma API privada do Flow.
   globalThis.ALDirectVideoSupport = { esperar, visivel, habilitado, selecionado, clicar, confiavel,
     estado, resultados, detalhes, voltar, baixarVideo, textoSemIcone, fecharMenu,
-    anexar, lerMidias, ajustarConfiguracoes, lerConfiguracoes, concordarComDireitos };
+    anexar, lerMidias, ajustarConfiguracoes, lerConfiguracoes, concordarComDireitos,
+    resumoAnexos: () => anexos(caixa()).map(resumoChip) };
 
   // ── mensagens ─────────────────────────────────────────────────────────────────────────────────────────────
 
