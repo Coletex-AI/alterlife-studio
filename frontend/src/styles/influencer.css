@@ -186,6 +186,11 @@
   gap: var(--space-3);
   align-items: start;
 }
+.influencer-motion__actions {
+  display: grid;
+  justify-items: end;
+  gap: var(--space-1);
+}
 .influencer-motion__thumb {
   width: 72px;
   aspect-ratio: 9 / 16;
@@ -908,6 +913,12 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.video-row__action {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-2);
 }
 .video-row__meta {
   margin: 0;

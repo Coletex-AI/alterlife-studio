@@ -423,7 +423,11 @@ def _sheet_view(conn: sqlite3.Connection, sheet: sqlite3.Row) -> dict[str, Any]:
 def list_sheets(db: Database, limit: int = 20) -> list[dict[str, Any]]:
     with db.read() as conn:
         rows = conn.execute(
-            "SELECT * FROM gemini_web_sheets ORDER BY created_at DESC, id LIMIT ?", (limit,)
+            # T67: ficha arquivada pela pessoa sai da lista (o limite conta só as visíveis).
+            "SELECT * FROM gemini_web_sheets s WHERE NOT EXISTS (SELECT 1 FROM archived_items a WHERE "
+            "a.kind = 'ficha_gemini' AND a.item_id = s.id AND a.state = 'archived') "
+            "ORDER BY created_at DESC, id LIMIT ?",
+            (limit,),
         ).fetchall()
         return [_sheet_view(conn, r) for r in rows]
 

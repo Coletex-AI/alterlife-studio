@@ -4,6 +4,7 @@ import { ChevronRight, CircleCheck, Plus, TriangleAlert, UserRoundCheck } from "
 import { useEffect, useState, type KeyboardEvent, type ReactNode } from "react";
 import { api, errorMessage } from "../../api/client";
 import type { InfluencerHub, InfluencerListView, InfluencerPostView, InfluencerProfileView, MotionView, Workspace } from "../../api/types";
+import { ArchiveButton } from "../../components/ArchiveButton";
 import { ProjectCrumbs, ProjectNav } from "../../components/ProjectNav";
 import { showDestination, useReveal } from "../../components/ShowDestination";
 import { Button, Callout, Section, cx } from "../../components/ui";
@@ -186,6 +187,7 @@ function InfluencerSheet(props: SharedProps & { entityId: string; tab?: Influenc
   const { projectId, entityId, view, hub, workspace, posts, motions } = props;
   const summary = view.influencers.find((i) => i.entity_id === entityId);
   const name = summary?.entity_name ?? view.candidates.find((c) => c.entity_id === entityId)?.name ?? "Ficha";
+  const { navigate } = useNavigation();
   const [profile, setProfile] = useState<InfluencerProfileView | null>(null);
   const [active, setActive] = useState<InfluencerTab>(props.tab ?? "geral");
   useEffect(() => { if (props.tab) setActive(props.tab); }, [props.tab]);
@@ -245,6 +247,7 @@ function InfluencerSheet(props: SharedProps & { entityId: string; tab?: Influenc
         <NavLink className="btn btn--primary" to={paths.influencerVideo({ projectId, entityId })} data-testid="influencer-new-video">
           <Plus aria-hidden="true" size={16} /> Novo vídeo com {name}
         </NavLink>
+        {summary && <ArchiveButton kind="influencer" itemId={entityId} name={name} onArchived={() => void navigate(paths.influencers)} />}
       </header>
 
       <div className="tabs" role="tablist" aria-label={`Ficha de ${name}`} onKeyDown={onTabKey}>

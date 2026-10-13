@@ -13,6 +13,7 @@ import sqlite3
 import uuid
 from pathlib import Path, PurePosixPath
 
+from ..arquivo import archived_ids
 from ..config import Settings
 from ..domain.errors import (
     ImportRejected,
@@ -218,7 +219,9 @@ def list_motions(db: Database, project_id: str) -> list[MotionView]:
         rows = conn.execute(
             "SELECT * FROM influencer_motions WHERE project_id = ? ORDER BY created_at DESC", (project_id,)
         ).fetchall()
-        return [motion_view(r) for r in rows]
+        # T67: arquivado pela pessoa sai do banco de vídeos; abrir pelo id continua.
+        hidden = archived_ids(conn, "movimento")
+        return [motion_view(r) for r in rows if r["id"] not in hidden]
 
 
 def get_motion(db: Database, motion_id: str) -> MotionView:

@@ -56,6 +56,7 @@ from ..publicacao.api import register_publication_routes
 from ..caixa.api import register_inbox_routes
 from ..autonomy_api import register_routes as register_autonomy_routes
 from ..library.test_archive import register_routes as register_test_archive_routes
+from ..arquivo import register_routes as register_archive_routes
 from ..library import candidates as library_candidates
 from ..library import gemini_web
 from ..voices import routes as voice_routes
@@ -574,6 +575,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     register_autonomy_routes(app, settings, db, store)
     register_request_routes(app, settings, db, store)
     register_test_archive_routes(app, settings, db)
+    register_archive_routes(app, settings, db)
     library_candidates.register_routes(app, settings, db, store)
     voice_routes.register_routes(app, settings, db)
     lip_sync_routes.register_routes(app, settings, db, store)

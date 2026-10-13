@@ -13,6 +13,7 @@ import uuid
 import zipfile
 from pathlib import Path, PurePosixPath
 
+from ..arquivo import archived_ids
 from ..domain.errors import InvalidOperation, NotFound, RevisionConflict
 from ..domain.influencer import (
     RIGHTS_LABELS,
@@ -120,7 +121,8 @@ def list_posts(db: Database, store: MediaStore, project_id: str) -> list[PostVie
         rows = conn.execute(
             "SELECT * FROM influencer_posts WHERE project_id = ? ORDER BY updated_at DESC", (project_id,)
         ).fetchall()
-        return [_view(conn, r, profiles.get(r["entity_id"])) for r in rows]
+        hidden = archived_ids(conn, "post")  # T67: arquivado pela pessoa sai da lista; Arquivados devolve.
+        return [_view(conn, r, profiles.get(r["entity_id"])) for r in rows if r["id"] not in hidden]
 
 
 def get_post(db: Database, store: MediaStore, post_id: str) -> PostView:
@@ -269,7 +271,10 @@ def list_influencers(db: Database, store: MediaStore, project_id: str) -> Influe
                 "SELECT DISTINCT entity_id FROM influencer_profiles WHERE project_id = ?", (project_id,)
             )
         }
-        characters = [e for e in profiles.lib.entities.values() if e["kind"] == "character"]
+        hidden = archived_ids(conn, "influencer")  # T67: arquivado pela pessoa sai da lista e das opções
+        characters = [
+            e for e in profiles.lib.entities.values() if e["kind"] == "character" and e["id"] not in hidden
+        ]
         characters.sort(key=lambda e: (e["name"].casefold(), e["created_at"]))
         posts = conn.execute("SELECT * FROM influencer_posts WHERE project_id = ?", (project_id,)).fetchall()
         summaries = []

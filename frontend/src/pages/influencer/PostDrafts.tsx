@@ -7,6 +7,7 @@ import { api, errorMessage, urls } from "../../api/client";
 import type { InfluencerPostView, InfluencerProfileView, InfluencerSummary, MotionView, PostRoute } from "../../api/types";
 import { useToast } from "../../components/feedback";
 import { Button, EmptyState, Section, cx } from "../../components/ui";
+import { ArchiveButton } from "../../components/ArchiveButton";
 import { ImagePreview } from "../../components/ImageViewer";
 import { NavLink, paths, useLeaveGuard } from "../../navigation";
 import { MotionUsable } from "./MotionBank";
@@ -353,6 +354,7 @@ export function PostDrafts({
                     <Download aria-hidden="true" size={14} /> Pacote de entrada (.zip)
                   </a>
                 )}
+                <ArchiveButton kind="post" itemId={p.id} name={p.title || "Post sem título"} onArchived={() => void reload()} />
               </div>
             </li>
           ))}

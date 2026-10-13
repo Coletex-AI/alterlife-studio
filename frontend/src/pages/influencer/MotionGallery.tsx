@@ -6,6 +6,7 @@ import { Check, Download, Search, X } from "lucide-react";
 import { Fragment, useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { api, errorMessage, urls } from "../../api/client";
 import type { MotionKind, MotionRecipe, MotionView, PexelsVideo } from "../../api/types";
+import { ArchiveButton } from "../../components/ArchiveButton";
 import { useToast } from "../../components/feedback";
 import { Button, Callout, EmptyState, IconButton, cx } from "../../components/ui";
 import { ImagePreview } from "../../components/ImageViewer";
@@ -243,6 +244,7 @@ export function MotionGallery({ projectId, motions, chosen, influencer, onUse, o
               <CropVertical motion={current} onCropped={async made => { await onChanged(); setFormat(""); setOpen(made.id); }} />
               <div className="button-row">
                 <Button variant="primary" icon={Check} onClick={() => { onUse(current); setOpen(null); }} data-testid="ref-use">{useLabel}</Button>
+                <ArchiveButton kind="movimento" itemId={current.id} name={current.title} onArchived={() => { setOpen(null); void onChanged(); }} />
               </div>
               {ref?.recipes.length ? ref.recipes.map((r, i) => <RecipeBlock key={ref.keys[i] ?? i} recipe={r} n={i + 1} of={ref.recipes.length} />)
                 : <p className="ws-meta-note">Sem receita: vídeo subido, por link ou da busca.</p>}

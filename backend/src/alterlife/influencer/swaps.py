@@ -15,6 +15,7 @@ from decimal import Decimal
 from decimal import InvalidOperation as InvalidDecimal
 from pathlib import Path
 
+from ..arquivo import archived_ids
 from ..domain.errors import DomainError, InvalidOperation, NotFound
 from ..domain.swaps import SwapConfig, SwapPropose
 from ..jobs.service import enqueue_job_in
@@ -207,7 +208,9 @@ def overview(db, project_id):
         rows = conn.execute(
             "SELECT * FROM influencer_swaps WHERE project_id=? ORDER BY created_at DESC", (project_id,)
         ).fetchall()
-        requests = [public(conn, r) for r in rows]
+        # T67: pedido arquivado sai da lista; as reservas continuam somando todos (arquivar não devolve crédito).
+        hidden = archived_ids(conn, "pedido_video")
+        requests = [public(conn, r) for r in rows if r["id"] not in hidden]
     key = os.environ.get("HIGGSFIELD_API_KEY", "")
     return {
         "config": config.model_dump(mode="json"),

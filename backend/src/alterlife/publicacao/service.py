@@ -11,6 +11,7 @@ import sys
 from datetime import UTC, date, datetime, timedelta, timezone
 from pathlib import Path
 
+from ..arquivo import archived_ids
 from ..domain.errors import DomainError, InvalidOperation, NotFound, RevisionConflict, ToolUnavailable
 from ..domain.publicacao import (
     DraftSave,
@@ -449,7 +450,11 @@ def queue(db: Database, store: MediaStore, *, today: date | None = None) -> Publ
         rows = conn.execute(
             "SELECT * FROM publications ORDER BY series COLLATE NOCASE, episode, created_at, project_id"
         ).fetchall()
+        # T67: rascunho arquivado sai da fila (só rascunho se arquiva; postado continua contando).
+        hidden = archived_ids(conn, "publicacao")
         for row in rows:
+            if row["project_id"] in hidden:
+                continue
             view = _view(conn, store, row)
             groups.setdefault(view.draft.series, []).append(view)
             valid = [r for r in view.readings if r.reading_date <= today]

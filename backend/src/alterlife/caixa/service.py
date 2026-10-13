@@ -13,6 +13,7 @@ import sqlite3
 from datetime import UTC, date, datetime, time, timedelta
 from pathlib import Path
 
+from ..arquivo import archived_ids
 from ..config import Settings
 from ..domain.caixa import DECIDER_LABELS, DecidedToday, PendingAction, PendingDecisions, PendingItem
 from ..domain.errors import DomainError
@@ -377,6 +378,21 @@ def _laboratorio(box: _Box, path: Path, notes: list[str]) -> None:
                 detail=f"Fichas dramáticas propostas por estudo; {stats.ficha_revisada} já revisadas por humano.")  # fmt: skip
 
 
+def _without_archived(conn: sqlite3.Connection, items: list[PendingItem]) -> list[PendingItem]:
+    """T67: o que a pessoa arquivou não pede decisão (projeto, influencer, pedido de vídeo, rascunho de publicação)."""
+    projects, people = archived_ids(conn, "projeto"), archived_ids(conn, "influencer")
+    requests, drafts = archived_ids(conn, "pedido_video"), archived_ids(conn, "publicacao")
+
+    def hidden(item: PendingItem) -> bool:
+        if item.project_id in projects or item.entity_id in people:
+            return True
+        if item.source == "trocar_pessoa":
+            return item.key.split(":")[1] in requests
+        return item.source in ("publicacao", "agenda") and item.project_id in drafts
+
+    return [item for item in items if not hidden(item)]
+
+
 def pending(
     db: Database, store: MediaStore, settings: Settings, *, now: datetime | None = None
 ) -> PendingDecisions:
@@ -406,6 +422,7 @@ def pending(
                     requested_by=_who(row["submitted_by"], row["submitted_kind"]),
                     detail=f"{provenance_line(row)}. {views} vistas, estilo {row['style']}. Confira ficha e vistas para aprovar ou recusar aqui; pedir variação continua em Personagens novos.")  # fmt: skip
         decided = _decided_today(conn, box.projects, moment)
+        box.items = _without_archived(conn, box.items)
     _laboratorio(box, settings.laboratory_db_path, notes)
     order = {name: i for i, name in enumerate(SOURCE_ORDER)}
     # Sort estável: os itens de influencer mantêm a ordem em que entraram (fontes antes da ficha que espera por elas).

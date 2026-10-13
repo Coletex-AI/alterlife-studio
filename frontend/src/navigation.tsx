@@ -27,6 +27,8 @@ export type Route =
   /** Personagens novos (G01): candidatos do Colab e do Gemini para aprovar; `?aba=` e `?candidato=` abrem a aba e o item. */
   | { page: "candidates"; tab?: CandidatesTab; candidateId?: string }
   | { page: "library" | "episode" | "voices" }
+  /** Arquivados (T67): tudo o que a pessoa arquivou, com Restaurar. */
+  | { page: "archived" }
   /** Área Influencers (T40): a lista, o criador guiado e o “Novo vídeo” em 3 passos. */
   | { page: "influencers"; view: "home" | "create" | "video"; projectId?: string; entityId?: string; motionId?: string }
   | {
@@ -77,6 +79,7 @@ export function parseHash(hash: string): Route {
   }
   if (hash === "#/biblioteca") return { page: "library" };
   if (hash === "#/vozes") return { page: "voices" };
+  if (hash === "#/arquivados") return { page: "archived" };
   if (hash === "#/flow") return { page: "flow" };
   if (hash === "#/series/novo-episodio") return { page: "episode" };
   const studio = new RegExp(`^#/projeto/(${UUID})(?:\\?(.*))?$`).exec(hash);
@@ -217,6 +220,8 @@ export const paths = {
   libraryProjects: "#/biblioteca",
   /** Biblioteca de vozes (todas as vozes, de todos os projetos). */
   voices: "#/vozes",
+  /** Arquivados (T67): o que saiu das listas; Restaurar devolve. */
+  archived: "#/arquivados",
   flowProjects: "#/flow",
   newEpisode: "#/series/novo-episodio",
   environment: "#/ambiente",

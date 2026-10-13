@@ -4,6 +4,7 @@ import { AudioLines, Download, Pencil, Play, Power, Upload, Wand2 } from "lucide
 import { useState, type FormEvent } from "react";
 import { api, errorMessage, urls } from "../../api/client";
 import type { ElevenAccountVoice, Voice, VoiceControl, VoiceEngines } from "../../api/vozes";
+import { ArchiveButton } from "../../components/ArchiveButton";
 import { useToast } from "../../components/feedback";
 import { Button, Callout, Section } from "../../components/ui";
 import { useResource } from "../../lib/useResource";
@@ -309,6 +310,8 @@ function VoiceCard({ voice, controls, onChanged }: { voice: Voice; controls: Voi
         <Button size="sm" variant="ghost" icon={Pencil} aria-expanded={editing} onClick={() => setEditing(!editing)}>
           Editar
         </Button>
+        {/* Voz escolhida para personagem: o servidor recusa e diz qual trocar antes. */}
+        <ArchiveButton kind="voz" itemId={voice.id} name={voice.name} onArchived={() => void onChanged()} />
       </div>
       {editing && <EditVoice voice={voice} onDone={async () => { setEditing(false); await onChanged(); }} />}
       {testing && <TestVoice voice={voice} controls={controls} onGenerated={onChanged} />}
