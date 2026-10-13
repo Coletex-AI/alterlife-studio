@@ -2,10 +2,10 @@
 // as pendências com a ação que resolve cada uma, e a proposta do agente explicada em linguagem simples.
 // "Aceitar proposta" cria uma revisão nova do texto (em rascunho). "Aprovar prompt" é a decisão que libera o texto
 // para o pacote do Flow. As duas nunca aparecem com o mesmo peso nem com o mesmo nome.
-import { ArrowRight, Check, CheckCircle2, ExternalLink, Flag, ImageOff, PenLine, RefreshCw, ShieldCheck, Sparkles, Wand2, X } from "lucide-react";
+import { ArrowRight, Check, CheckCircle2, ExternalLink, Flag, ImageOff, PenLine, RefreshCw, Sparkles, Wand2, X } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { api, errorMessage, urls } from "../../api/client";
-import type { BlockPromptEntry, BlockView, CastMember, FlowCapability, PromptField, PromptView, ProposalView, ReferenceBrief, Workspace } from "../../api/types";
+import type { BlockPromptEntry, BlockView, CastMember, FlowCapability, PromptField, PromptView, ProposalView, Workspace } from "../../api/types";
 import { useToast } from "../../components/feedback";
 import { StatusBadge } from "../../components/ReviewStatus";
 import { Button, cx } from "../../components/ui";
@@ -38,8 +38,6 @@ export interface Step {
 export interface StepHandlers {
   create: () => Promise<void>;
   refresh: (mode: "keep_fields" | "regenerate") => Promise<void>;
-  approveReference: (member: CastMember, ref: ReferenceBrief) => Promise<void>;
-  approvePrompt: () => Promise<void>;
 }
 
 export function editTarget(blockId: string): string {
@@ -201,7 +199,8 @@ export function nextSteps(args: {
         final: true,
         title: `Aprove o prompt (revisão ${prompt.revision})`,
         detail: "Aprovar libera este texto para o pacote do Flow. Confira antes o texto completo de vídeo e de imagem, logo abaixo.",
-        action: { type: "run", label: `Aprovar prompt (revisão ${prompt.revision})`, run: handlers.approvePrompt, icon: ShieldCheck },
+        // Decidir só em Para aprovar (Coletex, 12/10): abre este prompt lá e volta para esta cena.
+        action: { type: "link", label: `Decidir em Para aprovar (revisão ${prompt.revision})`, to: paths.inboxDecision("prompt", prompt.id, paths.prompts(projectId, block.id)) },
       });
     }
   }
@@ -294,7 +293,6 @@ export function SceneSummary({
   workspace,
   busy,
   run,
-  approveReference,
   onChanged,
 }: {
   projectId: string;
@@ -304,7 +302,6 @@ export function SceneSummary({
   workspace: Workspace;
   busy: boolean;
   run: (fn: () => Promise<void>) => void;
-  approveReference: (member: CastMember, ref: ReferenceBrief) => Promise<void>;
   onChanged: () => Promise<void>;
 }) {
   const frameId = prompt?.dependencies.composition_frame_id ?? block.frame_asset_ids[0] ?? null;
@@ -356,8 +353,11 @@ export function SceneSummary({
                 {member.variant_name && <span className="muted small">· {member.variant_name}</span>}
                 <StatusBadge state={member.entity_state} compact />
                 <NavLink to={paths.libraryItem(projectId, member.entity_id, "conferir", block.id)} className="link-button cast-card__open">
-                  {member.entity_state === "approved" ? "Abrir na Biblioteca" : "Aprovar na Biblioteca"} <ExternalLink aria-hidden="true" size={12} strokeWidth={2} />
+                  {member.entity_state === "approved" ? "Abrir na Biblioteca" : "Ver na Biblioteca"} <ExternalLink aria-hidden="true" size={12} strokeWidth={2} />
                 </NavLink>
+                {(member.entity_state !== "approved" || member.references.some((r) => r.state !== "approved")) && (
+                  <NavLink to={paths.inboxItem(member.entity_id)} className="link-button cast-card__open">Decidir em Para aprovar</NavLink>
+                )}
               </div>
               {member.references.length === 0 ? (
                 <p className="cast-card__empty small">
@@ -376,9 +376,7 @@ export function SceneSummary({
                       <div className="ref-tile__actions">
                         {ref.state !== "approved" && <StatusBadge state={ref.state} feminine compact />}
                         {ref.state !== "approved" ? (
-                          <Button size="sm" icon={Check} disabled={busy} onClick={() => run(() => approveReference(member, ref))}>
-                            Aprovar imagem
-                          </Button>
+                          <NavLink to={paths.inboxItem(member.entity_id)} className="btn btn--sm">Decidir em Para aprovar</NavLink>
                         ) : (
                           <span className="small ok-line">
                             <Check aria-hidden="true" size={12} strokeWidth={2.5} /> aprovada

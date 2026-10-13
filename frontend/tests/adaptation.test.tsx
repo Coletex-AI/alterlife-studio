@@ -370,8 +370,7 @@ describe("biblioteca: percurso de um item", () => {
     expect(setBlocks).toHaveBeenCalledWith(ENTITY, [{ block_id: "b2", variant_id: "v1" }]);
   });
 
-  it("“Conferir” mostra o resumo, o que falta e aprova a revisão exata só quando pedido", async () => {
-    const user = userEvent.setup();
+  it("“Conferir” mostra o resumo, o que falta e leva a decisão da revisão exata a Para aprovar (12/10)", async () => {
     mockLibrary([entity({ revision: 3, blocks: [{ block_id: "b1", position: 1, title: "Bloco 1", variant_id: null }] })]);
     const decide = vi.spyOn(api, "decide").mockResolvedValue({
       recorded: true,
@@ -385,9 +384,9 @@ describe("biblioteca: percurso de um item", () => {
     expect(summary).toHaveTextContent("Cenas 01");
     expect(summary).toHaveTextContent("Sem imagem da adaptação");
     expect(screen.getByTestId("missing")).toHaveTextContent("Aprovar o cadastro.");
+    expect(screen.queryByRole("button", { name: "Aprovar revisão 3" })).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Decidir em Para aprovar \(revisão 3\)/ })).toHaveAttribute("href", paths.inboxItem(ENTITY));
     expect(decide).not.toHaveBeenCalled();
-    await user.click(screen.getByRole("button", { name: "Aprovar revisão 3" }));
-    expect(decide).toHaveBeenCalledWith({ subject_type: "library_entity", subject_id: ENTITY, subject_revision: 3, decision: "approved", note: undefined });
     expect(screen.getByRole("link", { name: /Preparar os prompts \(a partir da cena 01\)/ })).toHaveAttribute("href", `#/projeto/${PROJECT}/prompts/b1`);
   });
 });
@@ -501,8 +500,7 @@ describe("prompts: página própria e sequência", () => {
     });
   });
 
-  it("a cena em português vem primeiro: frame original separado das imagens, que se aprovam ali mesmo", async () => {
-    const user = userEvent.setup();
+  it("a cena em português vem primeiro: frame original separado das imagens, decididas em Para aprovar", async () => {
     mockPrompts(
       prompt({ fields: { ...prompt().fields, dialogue: "Rosinha: “Oi!”", still: "Rosinha parada na porta." } }),
       [],
@@ -523,8 +521,9 @@ describe("prompts: página própria e sequência", () => {
     // A cena vem antes do texto final e da edição.
     const final = screen.getByTestId("final-texts");
     expect(scene.compareDocumentPosition(final) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    await user.click(within(tile).getByRole("button", { name: "Aprovar imagem" }));
-    expect(decide).toHaveBeenCalledWith({ subject_type: "library_reference", subject_id: "r1", subject_revision: 3, decision: "approved" });
+    expect(within(tile).queryByRole("button", { name: "Aprovar imagem" })).not.toBeInTheDocument();
+    expect(within(tile).getByRole("link", { name: "Decidir em Para aprovar" })).toHaveAttribute("href", paths.inboxItem(ENTITY));
+    expect(decide).not.toHaveBeenCalled();
   });
 
   it("o texto legível vem antes dos campos; seções abrem quando falta algo", async () => {
@@ -554,7 +553,9 @@ describe("prompts: página própria e sequência", () => {
     expect(within(next).getByRole("heading", { name: "Atualize o prompt para as versões atuais da cena e da Biblioteca" })).toBeInTheDocument();
     expect(screen.getByTestId("prompt-changes")).toHaveTextContent("Personagem “Rosinha”: mudou da revisão 1 para a 2");
     expect(screen.getByText("Aprovação desatualizada: a revisão 2 foi aprovada, mas algo que ela usa mudou depois.")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Aprovar revisão 2" })).toBeDisabled();
+    // Com pendência não há decisão: o cartão lista o que falta; Para aprovar só recebe o prompt quando estiver pronto.
+    expect(screen.queryByRole("button", { name: "Aprovar revisão 2" })).not.toBeInTheDocument();
+    expect(screen.getByTestId("review-decide-later")).toHaveTextContent("depois a decisão aparece em Para aprovar");
     expect(refresh).not.toHaveBeenCalled();
     await user.click(within(next).getByRole("button", { name: "Usar as versões atuais e manter o texto" }));
     expect(refresh).toHaveBeenCalledWith("p1", {
@@ -565,8 +566,7 @@ describe("prompts: página própria e sequência", () => {
     });
   });
 
-  it("tudo resolvido: o próximo passo é “Aprovar prompt”, com o texto final aberto", async () => {
-    const user = userEvent.setup();
+  it("tudo resolvido: o próximo passo leva a decisão do prompt a Para aprovar, com o texto final aberto", async () => {
     const ready = prompt({ fields: { ...prompt().fields, camera: "Plano médio." } });
     mockPrompts(ready, [], undefined, workspace({ blocks: [block(1, 0, 4_000_000, { review: review("approved") })] }));
     const decide = vi.spyOn(api, "decide").mockResolvedValue({ decision: { subject_revision: 2 } } as never);
@@ -574,8 +574,9 @@ describe("prompts: página própria e sequência", () => {
     const next = await screen.findByTestId("next-step");
     expect(within(next).getByRole("heading", { name: "Aprove o prompt (revisão 2)" })).toBeInTheDocument();
     expect(screen.getByTestId("final-texts")).toHaveAttribute("open");
-    await user.click(within(next).getByRole("button", { name: "Aprovar prompt (revisão 2)" }));
-    expect(decide).toHaveBeenCalledWith({ subject_type: "prompt", subject_id: "p1", subject_revision: 2, decision: "approved" });
+    const link = within(next).getByRole("link", { name: "Decidir em Para aprovar (revisão 2)" });
+    expect(link.getAttribute("href")).toMatch(/^#\/para-aprovar\?origem=prompt&pedido=p1&voltar=/);
+    expect(decide).not.toHaveBeenCalled();
   });
 
   it("imagens por geração: limite por operação/modelo, função de cada uma, troca e essencial", async () => {

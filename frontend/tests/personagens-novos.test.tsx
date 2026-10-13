@@ -7,7 +7,7 @@ import type { Candidate, CandidateState, GeminiSheet } from "../src/api/candidat
 import { api } from "../src/api/client";
 import type { ProjectSummary, ReviewerIdentity } from "../src/api/types";
 import { ShowDestination, showDestination } from "../src/components/ShowDestination";
-import { parseHash } from "../src/navigation";
+import { parseHash, paths } from "../src/navigation";
 import { CandidatesPage } from "../src/pages/candidates/CandidatesPage";
 import { InboxPage } from "../src/pages/inbox/InboxPage";
 import { renderApp } from "./render";
@@ -102,9 +102,9 @@ it("busca pelo nome volta à primeira página e Histórico separa aprovados, rec
   expect(screen.getByTestId("cand-card")).toHaveTextContent("Retirado pelo remetente · não é recusa");
 });
 
-it("Conferir abre as vistas grandes e as decisões; aprovar pergunta a Biblioteca e fecha ao concluir", async () => {
+it("Conferir abre as vistas grandes; aprovar e recusar ficam em Para aprovar, pedir variação continua aqui (12/10)", async () => {
   mockApi();
-  const approve = vi.spyOn(api, "approveCandidate").mockResolvedValue(candidate(1, "approved"));
+  const approve = vi.spyOn(api, "approveCandidate");
   renderApp(<CandidatesPage />);
   const user = userEvent.setup();
   const first = (await screen.findAllByTestId("cand-card"))[0]!;
@@ -116,24 +116,25 @@ it("Conferir abre as vistas grandes e as decisões; aprovar pergunta a Bibliotec
   expect(within(detail).getAllByRole("button", { name: /^Ver imagem: Personagem 1/ })).toHaveLength(3);
   expect(within(detail).getByText("Uso interno")).toBeVisible();
   expect(within(detail).getByTestId("cand-origin")).not.toHaveAttribute("open");
-  for (const action of ["Recusar", "Pedir variação"]) expect(within(detail).getByRole("button", { name: action })).toBeEnabled();
-
-  await user.click(within(detail).getByRole("button", { name: "Aprovar" }));
-  expect(within(detail).getByRole("combobox", { name: "Biblioteca de qual projeto?" })).toHaveValue(P);
-  await user.click(within(detail).getByRole("button", { name: "Confirmar aprovação" }));
-  expect(approve).toHaveBeenCalledWith(id(1), P);
-  await waitFor(() => expect(screen.queryByTestId("cand-detail")).not.toBeInTheDocument());
+  expect(within(detail).getByRole("button", { name: "Pedir variação" })).toBeEnabled();
+  expect(within(detail).queryByRole("button", { name: /^(Aprovar|Recusar)$/ })).not.toBeInTheDocument();
+  const link = within(detail).getByRole("link", { name: /Decidir em Para aprovar/ });
+  expect(link).toHaveAttribute("href", paths.inboxDecision("personagens_novos", id(1), paths.candidate(id(1))));
+  expect(parseHash(link.getAttribute("href")!)).toMatchObject({ page: "inbox", requestId: id(1), requestSource: "personagens_novos",
+                                                               returnTo: paths.candidate(id(1)) }); // prettier-ignore
+  expect(approve).not.toHaveBeenCalled();
 });
 
-it("erro da decisão aparece dentro da conferência, que continua aberta", async () => {
+it("erro do pedido de variação aparece dentro da conferência, que continua aberta", async () => {
   mockApi();
-  vi.spyOn(api, "rejectCandidate").mockRejectedValue(new Error("Revisão desatualizada."));
+  vi.spyOn(api, "requestCandidateVariation").mockRejectedValue(new Error("Revisão desatualizada."));
   renderApp(<CandidatesPage />);
   const user = userEvent.setup();
   await user.click((await screen.findAllByRole("button", { name: /^Conferir Personagem 2$/ }))[0]!);
   const detail = screen.getByTestId("cand-detail");
-  await user.click(within(detail).getByRole("button", { name: "Recusar" }));
-  await user.click(within(detail).getByRole("button", { name: "Confirmar recusa" }));
+  await user.click(within(detail).getByRole("button", { name: "Pedir variação" }));
+  await user.type(within(detail).getByRole("textbox", { name: "O que mudar?" }), "olhos maiores");
+  await user.click(within(detail).getByRole("button", { name: "Enviar ao agente" }));
   expect(await within(detail).findByRole("alert")).toHaveTextContent("Revisão desatualizada.");
   expect(screen.getByTestId("cand-detail")).toBeInTheDocument();
 });

@@ -29,6 +29,7 @@ from ..publicacao.service import BRASILIA
 from ..routine import episode_state
 from ..storage.database import Database
 from ..storage.media import MediaStore
+from .decisoes import decisoes
 
 # Post nos últimos 30 dias (a janela da meta) sem leitura de números há este tanto de dias entra na caixa.
 READING_DAYS = 3
@@ -41,8 +42,13 @@ OPEN_LABELS = {
     "laboratorio": "Laboratório · Acervo",
     "biblioteca": "Biblioteca · Itens de teste",
     "personagens": "Personagens novos",
+    "roteiro": "Roteiro",
+    "prompts": "Prompts",
+    "item_biblioteca": "Item da Biblioteca",
+    "vozes": "Vozes",
 }
-SOURCE_ORDER = ("biblioteca", "influencer", "personagens_novos", "esteira", "publicacao", "agenda", "trocar_pessoa", "fila_flow", "laboratorio", "arquivo_teste")
+SOURCE_ORDER = ("biblioteca", "influencer", "personagens_novos", "esteira", "publicacao", "agenda", "trocar_pessoa", "fila_flow", "laboratorio", "arquivo_teste", "roteiro",
+                "prompt", "ficha_dramatica", "voz")  # fmt: skip
 # Fonte da ficha → (tipo de decisão na Biblioteca, palavra do título).
 SOURCE_SUBJECTS = {
     "identidade": ("library_entity", "Cadastro"),
@@ -407,6 +413,7 @@ def pending(
         _agenda(box, conn, moment)
         _trocas(box, conn)
         _fila(box, conn)
+        decisoes(box, conn)
         for row in conn.execute(
             "SELECT a.*, e.name, e.project_id FROM library_test_archives a "
             "JOIN library_entities e ON e.id = a.entity_id WHERE a.state = 'pending' ORDER BY a.created_at, a.id"

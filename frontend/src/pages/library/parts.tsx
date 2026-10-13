@@ -9,6 +9,7 @@ import { Button, Callout, cx } from "../../components/ui";
 import { ImagePreview } from "../../components/ImageViewer";
 import { useReportDirty, type MarkDirty } from "../../lib/dirty";
 import { formatSeconds } from "../../lib/time";
+import { paths } from "../../navigation";
 import { appearanceName, KIND_TEXT, pad, scenesOf } from "./model";
 
 export const KIND_ICONS: Record<EntityKind, LucideIcon> = { character: User, setting: MapPin, prop: Box };
@@ -292,6 +293,7 @@ export function ReferenceCard({ entity, reference, onChanged }: { entity: Entity
         <ReviewCard
           compact
           subjectType="library_reference"
+          decideIn={paths.inboxItem(entity.id)}
           subjectId={reference.id}
           revision={reference.revision}
           review={reference.review}
@@ -421,6 +423,7 @@ export function VariantCard({
         <ReviewCard
           compact
           subjectType="library_variant"
+          decideIn={paths.inboxItem(entity.id)}
           subjectId={variant.id}
           revision={variant.revision}
           review={variant.review}

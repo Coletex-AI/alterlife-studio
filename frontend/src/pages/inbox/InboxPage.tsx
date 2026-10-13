@@ -7,7 +7,7 @@ import { Button, Callout, EmptyState, Section, cx } from "../../components/ui";
 import { announcePendingCounts } from "../../lib/pendingCount";
 import { forgetInbox, leaveInbox, returnView } from "../../lib/returnToInbox";
 import { useResource } from "../../lib/useResource";
-import { NavLink, paths } from "../../navigation";
+import { NavLink, paths, type DecisionSource } from "../../navigation";
 import { AutonomyPanel } from "./AutonomyPanel";
 import { VideoReviewPanel } from "../production/VideoReviewPanel";
 import { EMPTY_VIEW, filterItems, groupPending, GROUPS_PER_PAGE, KINDS, kindOf, NO_PROJECT, type InboxView, type PendingKind } from "./grouping";
@@ -26,6 +26,15 @@ const VERDICTS: Record<NonNullable<DecidedToday["decision"]> | "outra", string> 
   outra: "Decidido",
 };
 
+/** O que recusar significa em cada decisão nova (12/10: decidir só em Para aprovar). */
+const REJECT_BODY: Partial<Record<NonNullable<PendingItem["action"]>["kind"], (revision: number) => string>> = {
+  roteiro_autoral: r => `A revisão ${r} do roteiro fica recusada; nada é criado. Para seguir, proponha uma revisão nova no Roteiro.`,
+  sinopse: r => `A revisão ${r} da sinopse fica recusada. A aprovada anterior, se houver, continua valendo.`,
+  prompt: r => `A revisão ${r} do prompt fica recusada e não vai para o pacote do Flow. Corrija nos Prompts e aprove de novo.`,
+  ficha_dramatica: r => `A revisão ${r} da ficha dramática fica recusada. A aprovada anterior, se houver, continua valendo.`,
+  voz_personagem: () => "A voz proposta não é ligada ao personagem; a voz atual continua.",
+};
+
 /** A tela que já existe para a decisão (itens sem ação na linha, ou para completar o que falta). */
 function target(item: PendingItem): string {
   const id = item.project_id ?? "";
@@ -38,6 +47,10 @@ function target(item: PendingItem): string {
     case "biblioteca": return paths.library(id);
     // A chave do item é "personagens_novos:<id do candidato>": abre a conferência dele, não o topo da página.
     case "personagens": return item.source === "personagens_novos" ? paths.candidate(item.key.slice(item.source.length + 1)) : paths.candidates;
+    case "roteiro": return paths.script(id);
+    case "prompts": return paths.prompts(id, item.block_id);
+    case "item_biblioteca": return item.entity_id ? paths.libraryItem(id, item.entity_id) : paths.library(id);
+    case "vozes": return paths.voices;
   }
 }
 
@@ -47,7 +60,7 @@ function hourMinute(iso: string): string {
 }
 
 /** `entityId`: só as pendências de um item da Biblioteca (link “2 imagens esperando você” do cartão do item). */
-export function InboxPage({ entityId, requestId, returnTo }: { entityId?: string; requestId?: string; returnTo?: string } = {}) {
+export function InboxPage({ entityId, requestId, requestSource, returnTo }: { entityId?: string; requestId?: string; requestSource?: DecisionSource; returnTo?: string } = {}) {
   const resource = useResource(api.pendingDecisions, "pending-decisions");
   const notify = useToast();
   const confirm = useConfirm();
@@ -60,7 +73,10 @@ export function InboxPage({ entityId, requestId, returnTo }: { entityId?: string
   const [failures, setFailures] = useState<Record<string, string>>({});
   const data = resource.data;
   const scoped = requestId !== undefined
-    ? (data?.items.filter(item => item.source === "trocar_pessoa" && item.key.split(":")[1] === requestId) ?? [])
+    // Uma decisão exata vinda de outra página, sempre com a origem (sem ela, troca de pessoa): o id sozinho pode
+    // coincidir com o de outra origem. Roteiro e sinopse do mesmo projeto aparecem juntos.
+    ? (data?.items.filter(item => item.source === (requestSource ?? "trocar_pessoa")
+        && (item.key.split(":")[1] === requestId || item.action?.subject_id === requestId)) ?? [])
     : entityId ? (data?.items.filter((item) => item.entity_id === entityId) ?? []) : (data?.items ?? []);
   const itemProject = scoped.find((item) => item.project_id)?.project_id;
   const titles = new Map(data?.items.map((item) => [item.key, item.title]));
@@ -117,11 +133,21 @@ export function InboxPage({ entityId, requestId, returnTo }: { entityId?: string
 
   async function record(item: PendingItem, decision: "approved" | "rejected") {
     const action = item.action;
-    if (!action || item.decider !== "pessoa") throw new Error("Só a pessoa decide estes itens.");
+    // Revisor = Claude ou Coletex: a rota confere quem é a instância; a tela não decide por ninguém.
+    if (!action || (item.decider !== "pessoa" && item.decider !== "revisor")) throw new Error("Esta decisão não é feita aqui.");
+    const body = { expected_revision: action.revision, decision };
     if (action.kind === "arquivo_teste") {
       await api.decideTestArchive(action.subject_id, action.revision, decision);
-    } else if (action.kind === "biblioteca" && action.subject_type) {
+    } else if ((action.kind === "biblioteca" || action.kind === "prompt") && action.subject_type) {
       await api.decide({ subject_type: action.subject_type, subject_id: action.subject_id, subject_revision: action.revision, decision });
+    } else if (action.kind === "roteiro_autoral") {
+      await api.decideAuthoredScript(action.subject_id, body);
+    } else if (action.kind === "sinopse") {
+      await api.decideStorySynopsis(action.subject_id, body);
+    } else if (action.kind === "ficha_dramatica") {
+      await api.decideDramaticProfile(action.subject_id, body);
+    } else if (action.kind === "voz_personagem") {
+      await api.decideVoiceProposal(action.subject_id, decision);
     } else {
       await api.decideInfluencerProfile(action.subject_id, { expected_revision: action.revision, decision });
     }
@@ -154,16 +180,20 @@ export function InboxPage({ entityId, requestId, returnTo }: { entityId?: string
     if (!action || deciding.current) return;
     deciding.current = true;
     const where = item.project_name ? ` (${item.project_name})` : "";
-    if (action.kind === "arquivo_teste" || decision === "rejected") {
+    // Aprovar o roteiro autoral cria as cenas e as falas: pede confirmação como o arquivamento.
+    if (action.kind === "arquivo_teste" || action.kind === "roteiro_autoral" || decision === "rejected") {
       const archive = action.kind === "arquivo_teste";
       const ok = await confirm({
         title: `${decision === "approved" ? "Confirmar" : "Recusar"} ${item.title}?`,
         body: archive
           ? `Revisão ${action.revision}. ${item.detail ?? ""} Restaurar estará disponível na Biblioteca.`
+          : REJECT_BODY[action.kind] && decision === "rejected" ? REJECT_BODY[action.kind]!(action.revision)
+          : action.kind === "roteiro_autoral" ? `${item.detail ?? ""} Nada vai ao Flow e nada gasta crédito.`
           : action.kind === "ficha_influencer"
             ? `A revisão ${action.revision} da ficha fica recusada. Para usar o influencer, corrija e grave uma revisão nova na ficha.`
             : "A ficha que usa este item deixa de poder ser aprovada até ele ser trocado ou refeito.",
-        confirmLabel: archive && decision === "approved" ? "Confirmar arquivamento" : "Recusar",
+        confirmLabel: archive && decision === "approved" ? "Confirmar arquivamento"
+          : decision === "approved" ? `Aprovar a revisão ${action.revision}` : "Recusar",
         tone: decision === "rejected" ? "danger" : undefined,
       });
       if (!ok) { deciding.current = false; return; }

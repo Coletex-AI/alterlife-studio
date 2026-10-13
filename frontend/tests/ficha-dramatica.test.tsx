@@ -181,12 +181,9 @@ describe("ficha dramática", () => {
     const alert = await screen.findByTestId("dramatic-profile-changes");
     expect(alert).toHaveTextContent("na revisão 2 (a ficha usou a 1)");
     const decide = screen.getByTestId("dramatic-profile-decide");
-    expect(
-      within(decide).queryByRole("button", { name: /Aprovar/ }),
-    ).not.toBeInTheDocument();
-    expect(
-      within(decide).getByRole("button", { name: "Recusar" }),
-    ).toBeInTheDocument();
+    // Decidir (inclusive recusar) fica em Para aprovar, que mostra o bloqueio da fonte alterada (12/10).
+    expect(within(decide).queryByRole("button", { name: /Aprovar|Recusar/ })).not.toBeInTheDocument();
+    expect(within(decide).getByRole("link", { name: /Decidir a ficha em Para aprovar/ })).toBeInTheDocument();
     const propose = vi
       .spyOn(api, "proposeDramaticProfile")
       .mockResolvedValue(viewOf());
@@ -198,8 +195,7 @@ describe("ficha dramática", () => {
     expect(propose.mock.calls[0]![1].fields).toEqual(FIELDS);
   });
 
-  it("proposta em dia: aprova pela revisão exata", async () => {
-    const user = userEvent.setup();
+  it("proposta em dia: a decisão da revisão exata abre em Para aprovar, sem decidir na página (12/10)", async () => {
     const proposed = revision({
       status: "proposed",
       status_label: "proposta",
@@ -208,27 +204,11 @@ describe("ficha dramática", () => {
       decided_at: null,
     });
     show(viewOf({ current: proposed, shown: proposed, revisions: [proposed] }));
-    const decide = vi.spyOn(api, "decideDramaticProfile").mockResolvedValue(
-      viewOf({
-        current: revision(),
-        approved: revision(),
-        shown: revision(),
-        revisions: [revision()],
-      }),
-    );
-    await user.click(
-      await screen.findByRole("button", {
-        name: "Aprovar a ficha (revisão 1)",
-      }),
-    );
-    await waitFor(() =>
-      expect(decide).toHaveBeenCalledWith("e7", {
-        expected_revision: 1,
-        decision: "approved",
-        note: null,
-      }),
-    );
-    expect(await screen.findByText("aprovada · revisão 1")).toBeInTheDocument();
+    const decide = vi.spyOn(api, "decideDramaticProfile");
+    const link = await screen.findByRole("link", { name: "Decidir a ficha em Para aprovar (revisão 1)" });
+    expect(link.getAttribute("href")).toMatch(/^#\/para-aprovar\?origem=ficha_dramatica&pedido=e7&voltar=/);
+    expect(screen.queryByRole("button", { name: /Aprovar a ficha/ })).not.toBeInTheDocument();
+    expect(decide).not.toHaveBeenCalled();
   });
 
   it("fonte mudou entre a leitura e o envio: mostra o motivo e relê, sem perder o texto", async () => {

@@ -3,7 +3,7 @@ import { useId, useState } from "react";
 import { api, errorMessage, urls } from "../../api/client";
 import type { CharacterVoice as CharacterVoiceView, Voice } from "../../api/vozes";
 import { useToast } from "../../components/feedback";
-import { Button, Callout } from "../../components/ui";
+import { Callout } from "../../components/ui";
 import { NavLink, paths } from "../../navigation";
 
 export function CharacterVoice({ name, current, voices, onChanged }: {
@@ -60,12 +60,11 @@ export function CharacterVoice({ name, current, voices, onChanged }: {
           <span>
             Proposta de {proposal.proposed_by}: <strong>{proposal.voice.name}</strong> — {proposal.reason}
           </span>
-          <Button size="sm" variant="primary" disabled={busy} onClick={() => void run(() => api.decideVoiceProposal(proposal.id, "approved"), "Voz aceita.")}>
-            Aceitar
-          </Button>
-          <Button size="sm" variant="ghost" disabled={busy} onClick={() => void run(() => api.decideVoiceProposal(proposal.id, "rejected"), "Proposta recusada.")}>
-            Recusar
-          </Button>
+          {voices.find((v) => v.id === proposal.voice.id)?.has_sample && (
+            <audio controls preload="none" src={urls.voiceSample(proposal.voice.id)} aria-label={`Amostra da voz proposta para ${name}`} />
+          )}
+          {/* Decidir só em Para aprovar (Coletex, 12/10): ouvir aqui, decidir lá. */}
+          <NavLink className="btn btn--sm btn--primary" to={paths.inboxDecision("voz", proposal.id, paths.voices)}>Decidir em Para aprovar</NavLink>
         </div>
       )}
     </div>

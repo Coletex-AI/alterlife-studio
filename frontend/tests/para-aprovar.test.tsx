@@ -250,14 +250,14 @@ it("busca e etiquetas por tipo acham o personagem do fim da fila sem rolar", asy
   renderApp(<InboxPage />);
   const user = userEvent.setup();
   await screen.findAllByTestId("inbox-group");
-  expect(tags()).toEqual(["Todos 37", "Vídeos 0", "Referências 5", "Fichas 0", "Personagens 31", "Episódios 1", "Outros 0"]);
+  expect(tags()).toEqual(["Todos 37", "Vídeos 0", "Referências 5", "Fichas 0", "Personagens 31", "Roteiros e prompts 0", "Episódios 1", "Outros 0"]);
   expect(screen.getAllByTestId("inbox-group")).toHaveLength(10);
   expect(screen.queryByRole("button", { name: /Personagem novo: Jonny/ })).not.toBeInTheDocument();
 
   // Busca sem diferenciar maiúsculas: as 5 referências do Jonny num grupo e o candidato Jonny, nada mais.
   await user.type(screen.getByRole("searchbox"), "jonny");
   expect(groupNames()).toEqual(["Jonny — 5 referências novas", "Personagem novo: Jonny"]);
-  expect(tags()).toEqual(["Todos 6", "Vídeos 0", "Referências 5", "Fichas 0", "Personagens 1", "Episódios 0", "Outros 0"]);
+  expect(tags()).toEqual(["Todos 6", "Vídeos 0", "Referências 5", "Fichas 0", "Personagens 1", "Roteiros e prompts 0", "Episódios 0", "Outros 0"]);
   expect(screen.queryByRole("navigation", { name: "Páginas de grupos" })).not.toBeInTheDocument();
 
   // A etiqueta deixa um grupo só, que já abre com as 5 imagens.

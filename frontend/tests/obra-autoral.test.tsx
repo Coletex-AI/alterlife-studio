@@ -13,6 +13,7 @@ import type {
 } from "../src/api/types";
 import { Workbench } from "../src/pages/Workbench";
 import { AuthoredScript } from "../src/pages/script/AuthoredScript";
+import { parseHash, paths } from "../src/navigation";
 import {
   mergeConflicts,
   mergeWithNext,
@@ -235,7 +236,7 @@ describe("Roteiro autoral", () => {
     vi.spyOn(api, "authoredScript").mockResolvedValue(view({ current: revision({ scenes: [long], total_us: 8 * S }), speech_rate: 2.5, project_revision: 1 }));
     renderApp(<AuthoredScript projectId={PROJECT} />);
     await screen.findByTestId("speech-budget-warning");
-    expect(screen.getByRole("button", { name: /Aprovar a revisão/ })).toBeEnabled();
+    expect(screen.getByRole("link", { name: /Decidir em Para aprovar \(revisão 1\)/ })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /^Cena c01 ·/ }));
     const text = screen.getByRole("textbox", { name: "Texto da fala" });
     await user.clear(text);
@@ -305,7 +306,7 @@ describe("Roteiro autoral", () => {
     expect(body.scenes[1]!.title).toBe("A mãe entrega a caixa");
   });
 
-  it("“precisa de revisão” esconde Aprovar e mostra o que mudou", async () => {
+  it("“precisa de revisão” mostra o que mudou e não decide na página (Para aprovar mostra o bloqueio)", async () => {
     const change = {
       kind: "revisao" as const,
       source_kind: "identidade" as const,
@@ -323,43 +324,20 @@ describe("Roteiro autoral", () => {
     expect(
       await screen.findByTestId("authored-needs-review"),
     ).toHaveTextContent("na revisão 2 (a leitura usou a 1)");
-    expect(
-      screen.queryByRole("button", { name: /Aprovar a revisão/ }),
-    ).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Recusar" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Aprovar a revisão/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Recusar" })).not.toBeInTheDocument();
   });
 
-  it("aprovar decide a revisão mais nova e avisa a página para recarregar as cenas", async () => {
-    const user = userEvent.setup();
+  it("decidir abre a revisão exata em Para aprovar, com volta para o Roteiro; nada é decidido na página (12/10)", async () => {
     vi.spyOn(api, "authoredScript").mockResolvedValue(view());
-    const approved = revision({
-      status: "approved",
-      status_label: "aprovada",
-      materialized_at: "x",
-    });
-    const decide = vi
-      .spyOn(api, "decideAuthoredScript")
-      .mockResolvedValue(
-        view({ origin_kind: "autoral", current: approved, approved }),
-      );
-    const onMaterialized = vi.fn();
-    renderApp(
-      <AuthoredScript projectId={PROJECT} onMaterialized={onMaterialized} />,
-    );
-    await user.click(
-      await screen.findByRole("button", { name: "Aprovar a revisão 1" }),
-    );
-    await waitFor(() =>
-      expect(decide).toHaveBeenCalledWith(PROJECT, {
-        expected_revision: 1,
-        decision: "approved",
-        note: null,
-      }),
-    );
-    expect(onMaterialized).toHaveBeenCalled();
-    expect(screen.getByTestId("authored-status")).toHaveTextContent(
-      "Revisão 1 aprovada",
-    );
+    const decide = vi.spyOn(api, "decideAuthoredScript");
+    renderApp(<AuthoredScript projectId={PROJECT} />);
+    const link = await screen.findByRole("link", { name: /Decidir em Para aprovar \(revisão 1\)/ });
+    expect(link).toHaveAttribute("href", paths.inboxDecision("roteiro", PROJECT, paths.script(PROJECT)));
+    expect(parseHash(link.getAttribute("href")!)).toMatchObject({ page: "inbox", requestId: PROJECT, requestSource: "roteiro",
+                                                                 returnTo: paths.script(PROJECT) }); // prettier-ignore
+    expect(screen.queryByRole("button", { name: /Aprovar a revisão/ })).not.toBeInTheDocument();
+    expect(decide).not.toHaveBeenCalled();
   });
 
   describe("AF1: validade da revisão mostrada e renovação das fontes", () => {
@@ -678,19 +656,15 @@ describe("Roteiro autoral", () => {
     });
   });
 
-  it("recusar a primeira revisão mantém o rascunho para ajustar e propor de novo", async () => {
-    const user = userEvent.setup();
-    vi.spyOn(api, "authoredScript").mockResolvedValue(view());
+  it("revisão recusada mantém o rascunho para ajustar e propor de novo", async () => {
     const rejected = revision({ status: "rejected", status_label: "recusada" });
-    vi.spyOn(api, "decideAuthoredScript").mockResolvedValue(
-      view({ current: rejected, shown: null, revisions: [rejected] }),
-    );
+    vi.spyOn(api, "authoredScript").mockResolvedValue(view({ current: rejected, shown: null, revisions: [rejected] }));
     renderApp(<AuthoredScript projectId={PROJECT} />);
-    await user.click(await screen.findByRole("button", { name: "Recusar" }));
     expect(await screen.findByTestId("authored-rejected")).toHaveTextContent(
       "o rascunho abaixo parte da recusada",
     );
     expect(screen.getAllByTestId("authored-scene")).toHaveLength(2);
+    expect(screen.queryByRole("link", { name: /Decidir em Para aprovar/ })).not.toBeInTheDocument();
   });
 
   it("dividir vindo do Estúdio abre a cena; a fala que atravessa o ponto fica marcada", async () => {
@@ -824,7 +798,7 @@ describe("EA1: fonte alterada × aprovação atualizada no Roteiro", () => {
     );
     expect(box).toHaveTextContent("Aprovar a revisão 2 proposta resolve");
     expect(
-      screen.getByRole("button", { name: /Aprovar a revisão 2/ }),
+      screen.getByRole("link", { name: /Decidir em Para aprovar \(revisão 2\)/ }),
     ).toBeInTheDocument();
   });
 });

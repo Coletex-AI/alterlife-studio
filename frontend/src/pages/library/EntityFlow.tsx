@@ -728,6 +728,7 @@ function ReviewStep({ workspace, entity, mark, onChanged, footer }: { workspace:
         <p className="muted small">Cada parte é aprovada na revisão exata que você vê. Salvar e aprovar são ações separadas.</p>
         <ReviewCard
           subjectType="library_entity"
+            decideIn={paths.inboxItem(entity.id)}
           subjectId={entity.id}
           revision={entity.revision}
           review={entity.review}
@@ -741,6 +742,7 @@ function ReviewStep({ workspace, entity, mark, onChanged, footer }: { workspace:
             key={variant.id}
             compact
             subjectType="library_variant"
+            decideIn={paths.inboxItem(entity.id)}
             subjectId={variant.id}
             revision={variant.revision}
             review={variant.review}
@@ -756,6 +758,7 @@ function ReviewStep({ workspace, entity, mark, onChanged, footer }: { workspace:
             key={reference.id}
             compact
             subjectType="library_reference"
+            decideIn={paths.inboxItem(entity.id)}
             subjectId={reference.id}
             revision={reference.revision}
             review={reference.review}

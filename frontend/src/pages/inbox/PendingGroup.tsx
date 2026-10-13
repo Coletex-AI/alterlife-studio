@@ -1,4 +1,4 @@
-import { Check, ChevronDown, Clapperboard, FileText, Image, Inbox, UserPlus, Video, X, type LucideIcon } from "lucide-react";
+import { Check, ChevronDown, Clapperboard, FileText, Image, Inbox, ScrollText, UserPlus, Video, X, type LucideIcon } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import type { PendingItem } from "../../api/caixa";
 import { urls } from "../../api/client";
@@ -12,8 +12,13 @@ import { SwapDecision } from "./SwapDecision";
 import { KINDS, type PendingGroupData, type PendingKind } from "./grouping";
 
 const KIND_ICONS: Record<PendingKind, LucideIcon> = {
-  videos: Video, referencias: Image, fichas: FileText, personagens: UserPlus, episodios: Clapperboard, outros: Inbox,
+  videos: Video, referencias: Image, fichas: FileText, personagens: UserPlus, roteiros: ScrollText, episodios: Clapperboard,
+  outros: Inbox,
 };
+
+/** Decisões cujo conteúdo inteiro mora em outra página (roteiro, sinopse, prompt, ficha, voz): a linha resume e o link
+ * abre o texto completo para ler antes de decidir aqui. */
+const OPEN_TO_READ = new Set<string>(["roteiro_autoral", "sinopse", "prompt", "ficha_dramatica", "voz_personagem"]);
 
 function fingerprint(item: PendingItem): string { return JSON.stringify(item); }
 
@@ -52,9 +57,9 @@ export function PendingGroup({ group, open, onToggle, titles, busy, failures, de
   const confirm = useConfirm();
   const [seen, setSeen] = useState<Set<string>>(() => new Set());
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
-  const ready = (item: PendingItem) => item.decider === "pessoa" && item.action && !item.blockers.length && !item.waits_for.some(key => titles.has(key));
-  // Lote só para decisões da Biblioteca (cadastro, aparência, imagem); ficha e arquivamento nunca vão por arrasto.
-  const eligible = items.filter(item => ready(item) && item.action?.kind === "biblioteca");
+  const ready = (item: PendingItem) => (item.decider === "pessoa" || item.decider === "revisor") && item.action && !item.blockers.length && !item.waits_for.some(key => titles.has(key));
+  // Lote só para Biblioteca (cadastro, aparência, imagem) e prompts de cena; fichas, roteiro e arquivamento nunca vão por arrasto.
+  const eligible = items.filter(item => ready(item) && (item.action?.kind === "biblioteca" || item.action?.kind === "prompt"));
   const conferred = eligible.filter(item => seen.has(fingerprint(item)));
   const chosen = conferred.filter(item => selected.has(fingerprint(item)));
   const first = items[0]!;
@@ -123,6 +128,7 @@ export function PendingGroup({ group, open, onToggle, titles, busy, failures, de
             <Button size="sm" variant="approve" icon={Check} aria-label={`Aprovar ${item.title}`} disabled={busy || !ready(item)} title={why || "A: aprovar este item"} onClick={() => void decide(item, "approved")}>Aprovar</Button>
             <Button size="sm" variant="ghost" icon={X} aria-label={`Recusar ${item.title}`} disabled={busy} title="R: recusar este item" onClick={() => void decide(item, "rejected")}>Recusar</Button>
             {item.action.kind === "ficha_influencer" && <NavLink to={target(item)} className="btn btn--sm btn--ghost">Abrir ficha</NavLink>}
+            {OPEN_TO_READ.has(item.action.kind) && <NavLink to={target(item)} className="btn btn--sm btn--ghost">{item.open_label}</NavLink>}
           </div> : <NavLink to={target(item)} className="btn btn--sm" title={item.open_label}>Abrir<span className="sr-only"> {item.open_label}</span></NavLink>}
         </SeenCard>;
       })}</div>

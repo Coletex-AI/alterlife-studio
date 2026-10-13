@@ -69,7 +69,6 @@ export function StoryOpening({
 }) {
   const notify = useToast();
   const [busy, setBusy] = useState(false);
-  const [note, setNote] = useState("");
   const [error, setError] = useState<string | null>(null);
   const current = synopsis?.current ?? null;
   // O texto mostrado: a revisão mais nova, se aprovada ou proposta; recusada, a última aprovada (se houver). A
@@ -108,7 +107,6 @@ export function StoryOpening({
     try {
       onSynopsis(await action());
       notify(done, "success");
-      setNote("");
     } catch (failure) {
       setError(errorMessage(failure));
     } finally {
@@ -187,30 +185,12 @@ export function StoryOpening({
         </div>
       )}
 
-      {current?.status === "proposed" && !synopsis?.needs_review && (
-        <div className="ws-inset" style={{ margin: "8px 0", fontSize: 12 }} data-testid="story-synopsis-decide">
-          <label className="field">
-            <span>Nota da decisão (opcional)</span>
-            <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={1000} />
-          </label>
-          <div className="ws-media__actions" style={{ marginTop: 6 }}>
-            <button
-              type="button"
-              className="ws-btn ws-btn--primary ws-btn--sm"
-              disabled={busy}
-              onClick={() => void run(() => api.decideStorySynopsis(projectId, { expected_revision: current.revision, decision: "approved", note: note.trim() || null }), "Sinopse aprovada.")}
-            >
-              Aprovar a sinopse
-            </button>
-            <button
-              type="button"
-              className="ws-btn ws-btn--outline ws-btn--sm"
-              disabled={busy}
-              onClick={() => void run(() => api.decideStorySynopsis(projectId, { expected_revision: current.revision, decision: "rejected", note: note.trim() || null }), "Revisão da sinopse recusada.")}
-            >
-              Recusar
-            </button>
-          </div>
+      {/* Decidir só em Para aprovar (Coletex, 12/10): a decisão abre lá e volta para o Roteiro. */}
+      {current?.status === "proposed" && (
+        <div className="ws-media__actions" style={{ margin: "8px 0" }} data-testid="story-synopsis-decide">
+          <NavLink className="ws-btn ws-btn--primary ws-btn--sm" to={paths.inboxDecision("roteiro", projectId, paths.script(projectId))}>
+            Decidir a sinopse em Para aprovar (revisão {current.revision})
+          </NavLink>
         </div>
       )}
       {error && <p className="field-error">{error}</p>}

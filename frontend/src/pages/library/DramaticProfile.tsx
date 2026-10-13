@@ -17,6 +17,7 @@ import { useToast } from "../../components/feedback";
 import { cx } from "../../components/ui";
 import { useReportDirty, type MarkDirty } from "../../lib/dirty";
 import { formatDateTime } from "../../lib/time";
+import { NavLink, paths } from "../../navigation";
 import { pad } from "./model";
 
 export const PROFILE_FIELDS: {
@@ -122,7 +123,6 @@ export function DramaticProfile({
   const [loadError, setLoadError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [note, setNote] = useState("");
   const [draft, setDraft] = useState<ProfileFields>(EMPTY);
   const [draftNote, setDraftNote] = useState("");
   const [base, setBase] = useState<ProfileFields>(EMPTY);
@@ -160,7 +160,6 @@ export function DramaticProfile({
     try {
       adopt(await action());
       notify(done, "success");
-      setNote("");
     } catch (failure) {
       setError(errorMessage(failure));
       // Fonte mudou ou revisão andou: relê para mostrar o estado de agora (o texto em edição é preservado).
@@ -337,66 +336,15 @@ export function DramaticProfile({
         </div>
       )}
 
+      {/* Decidir só em Para aprovar (Coletex, 12/10): abre esta ficha lá e volta para o item. */}
       {decidable && current && (
-        <div
-          className="ws-inset"
-          style={{ margin: "8px 0", fontSize: 12 }}
-          data-testid="dramatic-profile-decide"
-        >
-          <label className="field">
-            <span>Nota da decisão (opcional)</span>
-            <input
-              value={note}
-              onChange={(e) => setNote(e.target.value)}
-              maxLength={1000}
-            />
-          </label>
-          <div className="ws-media__actions" style={{ marginTop: 6 }}>
-            {!view.needs_review && (
-              <button
-                type="button"
-                className="ws-btn ws-btn--primary ws-btn--sm"
-                disabled={busy}
-                onClick={() =>
-                  void run(
-                    () =>
-                      api.decideDramaticProfile(entity.id, {
-                        expected_revision: current.revision,
-                        decision: "approved",
-                        note: note.trim() || null,
-                      }),
-                    "Ficha aprovada.",
-                  )
-                }
-              >
-                Aprovar a ficha (revisão {current.revision})
-              </button>
-            )}
-            <button
-              type="button"
-              className="ws-btn ws-btn--outline ws-btn--sm"
-              disabled={busy}
-              onClick={() =>
-                void run(
-                  () =>
-                    api.decideDramaticProfile(entity.id, {
-                      expected_revision: current.revision,
-                      decision: "rejected",
-                      note: note.trim() || null,
-                    }),
-                  "Revisão da ficha recusada.",
-                )
-              }
-            >
-              Recusar
-            </button>
-          </div>
-          {view.needs_review && (
-            <p className="ws-meta-note">
-              Aprovar fica disponível depois de registrar a revisão com as
-              fontes atuais.
-            </p>
-          )}
+        <div className="ws-media__actions" style={{ margin: "8px 0" }} data-testid="dramatic-profile-decide">
+          <NavLink
+            className="ws-btn ws-btn--primary ws-btn--sm"
+            to={paths.inboxDecision("ficha_dramatica", entity.id, paths.libraryItem(entity.project_id, entity.id))}
+          >
+            Decidir a ficha em Para aprovar (revisão {current.revision})
+          </NavLink>
         </div>
       )}
       {error && (

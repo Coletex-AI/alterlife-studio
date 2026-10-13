@@ -8,12 +8,13 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-Source = Literal["biblioteca", "influencer", "personagens_novos", "esteira", "publicacao", "agenda", "trocar_pessoa", "fila_flow", "laboratorio", "arquivo_teste"]
+Source = Literal["biblioteca", "influencer", "personagens_novos", "esteira", "publicacao", "agenda", "trocar_pessoa", "fila_flow", "laboratorio", "arquivo_teste", "roteiro", "prompt", "ficha_dramatica", "voz"]
 # pessoa = Coletex (decisão humana exigida pelo Estúdio); revisor = Claude ou Coletex (instância de revisor/agente pela
 # REST, sem MCP); pessoa_ou_agente = só o envio do simulado grátis do “Trocar a pessoa”.
 Decider = Literal["pessoa", "revisor", "pessoa_ou_agente"]
 # Tela que já existe para a decisão; a interface monta o endereço (o servidor não conhece as rotas da tela).
-OpenTarget = Literal["esteira", "publicacao", "influencer", "fila", "laboratorio", "biblioteca", "personagens"]
+OpenTarget = Literal["esteira", "publicacao", "influencer", "fila", "laboratorio", "biblioteca", "personagens", "roteiro",
+                     "prompts", "item_biblioteca", "vozes"]  # fmt: skip
 
 DECIDER_LABELS: dict[str, str] = {
     "pessoa": "Pessoa (Coletex)",
@@ -29,11 +30,17 @@ class Strict(BaseModel):
 class PendingAction(Strict):
     """Decisão na própria linha: a tela chama a rota que já existe com a revisão exata lida aqui."""
 
-    kind: Literal["biblioteca", "ficha_influencer", "arquivo_teste"] = Field(
-        description="Decisão de Biblioteca, ficha de influencer ou proposta reversível de arquivamento."
+    kind: Literal[
+        "biblioteca", "ficha_influencer", "arquivo_teste", "roteiro_autoral", "sinopse", "prompt", "ficha_dramatica",
+        "voz_personagem",
+    ] = Field(
+        description="Decisão de Biblioteca, ficha de influencer, arquivamento, roteiro autoral, sinopse, prompt de cena, "
+        "ficha dramática ou proposta de voz (12/10: decidir só em Para aprovar)."
+    )  # fmt: skip
+    subject_type: Literal["library_entity", "library_variant", "library_reference", "prompt"] | None = None
+    subject_id: str = Field(
+        description="Item da Biblioteca, personagem (fichas), projeto (roteiro/sinopse), prompt ou proposta de voz."
     )
-    subject_type: Literal["library_entity", "library_variant", "library_reference"] | None = None
-    subject_id: str = Field(description="Item da Biblioteca, ou o personagem (ficha de influencer).")
     revision: int = Field(description="Revisão exata a decidir (a da Biblioteca agora, ou a da ficha).")
 
 
@@ -55,6 +62,7 @@ class PendingItem(Strict):
     open_label: str
     count: int | None = Field(default=None, description="Laboratório: total de fichas no item.")
     entity_id: str | None = Field(default=None, description="Personagem (abre direto a ficha do influencer).")
+    block_id: str | None = Field(default=None, description="Cena do prompt (abre os Prompts nela).")
     entity_name: str | None = Field(default=None, description="Nome do item para agrupar sem interpretar títulos.")
     thumbnail_asset_id: str | None = Field(default=None, description="Imagem para a miniatura, se houver.")
     action: PendingAction | None = Field(

@@ -13,6 +13,9 @@ export type LibraryStep = (typeof LIBRARY_STEPS)[number];
 export const INFLUENCER_TABS = ["geral", "videos", "ficha", "posts", "mais"] as const;
 export type InfluencerTab = (typeof INFLUENCER_TABS)[number];
 export type CandidatesTab = "decidir" | "andamento" | "historico";
+/** Origem de uma decisão aberta de outra página (?origem=): o id sozinho pode coincidir com o de outra origem. */
+export const DECISION_SOURCES = ["trocar_pessoa", "roteiro", "prompt", "ficha_dramatica", "voz", "personagens_novos", "biblioteca"] as const;
+export type DecisionSource = (typeof DECISION_SOURCES)[number];
 const CANDIDATE_TABS: CandidatesTab[] = ["decidir", "andamento", "historico"];
 
 export type Route =
@@ -23,7 +26,7 @@ export type Route =
   | { page: "flow" }
   | { page: "publication"; projectId?: string }
   /** Para aprovar; com `entityId`, só as pendências daquele item da Biblioteca (ex.: as imagens do Jonny). */
-  | { page: "inbox"; entityId?: string; requestId?: string; returnTo?: string }
+  | { page: "inbox"; entityId?: string; requestId?: string; requestSource?: DecisionSource; returnTo?: string }
   /** Personagens novos (G01): candidatos do Colab e do Gemini para aprovar; `?aba=` e `?candidato=` abrem a aba e o item. */
   | { page: "candidates"; tab?: CandidatesTab; candidateId?: string }
   | { page: "library" | "episode" | "voices" }
@@ -182,8 +185,12 @@ export function parseHash(hash: string): Route {
     const requestId = uuid(params.get("pedido")) ?? "";
     if (params.has("pedido")) {
       const origin = params.get("voltar") ?? "";
-      const allowed = origin === "#/influencers" || new RegExp(`^#/projeto/${UUID}/influencer(?:/${UUID})?(?:\\?aba=(?:geral|videos|ficha|posts|mais))?$`).test(origin);
-      return { page: "inbox", requestId, ...(allowed ? { returnTo: origin } : {}) };
+      // Volta só para telas do próprio estúdio de onde se decide: Influencers, páginas de projeto, candidatos, vozes.
+      const allowed = origin === "#/influencers" || origin === "#/vozes" || /^#\/personagens-novos(?:\?[\w=&%-]*)?$/.test(origin)
+        || new RegExp(`^#/projeto/${UUID}(?:/[\\w/-]*)?(?:\\?[\\w=&%-]*)?$`).test(origin);
+      const source = params.get("origem");
+      const requestSource = DECISION_SOURCES.find(s => s === source);
+      return { page: "inbox", requestId, ...(requestSource ? { requestSource } : {}), ...(allowed ? { returnTo: origin } : {}) };
     }
     const entityId = uuid(params.get("item"));
     return entityId ? { page: "inbox", entityId } : { page: "inbox" };
@@ -233,6 +240,9 @@ export const paths = {
   inboxItem: (entityId: string) => `#/para-aprovar?item=${entityId}`,
   /** Uma decisão de troca específica; títulos e personagens podem se repetir. */
   inboxRequest: (requestId: string, returnTo = "#/influencers") => `#/para-aprovar?${new URLSearchParams({ pedido: requestId, voltar: returnTo })}`,
+  /** Uma decisão exata de outra origem (roteiro, prompt, ficha dramática, voz, candidato, Biblioteca), com volta. */
+  inboxDecision: (source: DecisionSource, id: string, returnTo: string) =>
+    `#/para-aprovar?${new URLSearchParams({ origem: source, pedido: id, voltar: returnTo })}`,
   /** Personagens novos: candidatos do Colab e do Gemini; aprovados viram item da Biblioteca, base para o Flow. */
   candidates: "#/personagens-novos",
   /** Um candidato: abre a aba da situação dele, a página em que está e a conferência. */

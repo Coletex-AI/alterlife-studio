@@ -119,9 +119,11 @@ describe("abertura do Roteiro", () => {
     await waitFor(() =>
       expect(propose).toHaveBeenCalledWith(PROJECT, expect.objectContaining({ expected_revision: 1, logline: revision().logline, synopsis: revision().synopsis })),
     );
-    // A revisão nova fica proposta: aprovar é outra decisão, explícita.
-    await user.click(await screen.findByRole("button", { name: "Aprovar a sinopse" }));
-    await waitFor(() => expect(decide).toHaveBeenCalledWith(PROJECT, { expected_revision: 2, decision: "approved", note: null }));
+    // A revisão nova fica proposta: aprovar é outra decisão, explícita, e acontece em Para aprovar (12/10).
+    const link = await screen.findByRole("link", { name: "Decidir a sinopse em Para aprovar (revisão 2)" });
+    expect(link.getAttribute("href")).toMatch(/^#\/para-aprovar\?origem=roteiro&pedido=/);
+    expect(screen.queryByRole("button", { name: "Aprovar a sinopse" })).not.toBeInTheDocument();
+    expect(decide).not.toHaveBeenCalled();
   });
 
   it("sem sinopse: diz isso, sem inventar, e mantém o original sob demanda", async () => {

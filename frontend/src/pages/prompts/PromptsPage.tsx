@@ -8,13 +8,11 @@ import type {
   AdaptationOverview,
   BlockPromptEntry,
   BlockView,
-  CastMember,
   DurationFit,
   EntityView,
   PromptField,
   PromptView,
   ProposalView,
-  ReferenceBrief,
   Workspace,
 } from "../../api/types";
 import { useConfirm, useToast } from "../../components/feedback";
@@ -323,19 +321,6 @@ function ScenePanel({ entry, block, workspace, entities, proposals, superseded, 
     await onChanged();
   }
 
-  async function approveReference(member: CastMember, ref: ReferenceBrief) {
-    await api.decide({ subject_type: "library_reference", subject_id: ref.id, subject_revision: ref.revision, decision: "approved" });
-    notify(`Imagem de “${member.name}” aprovada (revisão ${ref.revision}).`, "success");
-    await onChanged();
-  }
-
-  async function approvePrompt() {
-    if (!prompt) return;
-    await api.decide({ subject_type: "prompt", subject_id: prompt.id, subject_revision: prompt.revision, decision: "approved" });
-    notify(`${label} aprovado (revisão ${prompt.revision}). Ele já pode entrar no pacote do Flow.`, "success");
-    await onChanged();
-  }
-
   const steps = nextSteps({
     projectId,
     block,
@@ -343,7 +328,7 @@ function ScenePanel({ entry, block, workspace, entities, proposals, superseded, 
     prompt,
     proposals,
     formDirty,
-    handlers: { create, refresh, approveReference, approvePrompt },
+    handlers: { create, refresh },
   });
   const fieldTrouble = formDirty || (prompt?.blockers ?? []).some((b) => b.kind === "field");
   const readyToApprove = steps[0]?.id === "approve";
@@ -436,7 +421,6 @@ function ScenePanel({ entry, block, workspace, entities, proposals, superseded, 
         workspace={workspace}
         busy={busy}
         run={(fn) => void run(fn)}
-        approveReference={approveReference}
         onChanged={onChanged}
       />
 
@@ -485,6 +469,7 @@ function ScenePanel({ entry, block, workspace, entities, proposals, superseded, 
             </summary>
             <ReviewCard
               subjectType="prompt"
+              decideIn={paths.inboxDecision("prompt", prompt.id, paths.prompts(projectId, block.id))}
               subjectId={prompt.id}
               revision={prompt.revision}
               review={prompt.review}

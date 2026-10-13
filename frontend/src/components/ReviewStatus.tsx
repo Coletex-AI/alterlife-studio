@@ -6,6 +6,7 @@ import { REVIEW_STATES, STATE_ORDER, stateLabel } from "../lib/labels";
 import { formatDateTime } from "../lib/time";
 import { useToast } from "./feedback";
 import { Button, cx } from "./ui";
+import { NavLink } from "../navigation";
 
 interface BadgeProps {
   state: ReviewState;
@@ -185,6 +186,9 @@ interface ReviewCardProps {
   blockers?: string[];
   compact?: boolean;
   children?: ReactNode;
+  /** Decidir só em Para aprovar (Coletex, 12/10): com o endereço, aprovar e rejeitar viram um link para lá. Retirar
+   * uma aprovação continua aqui (desfaz, não aprova). */
+  decideIn?: string;
   onDecided: () => Promise<void> | void;
 }
 
@@ -201,6 +205,7 @@ export function ReviewCard({
   blockers = [],
   compact = false,
   children,
+  decideIn,
   onDecided,
 }: ReviewCardProps) {
   const notify = useToast();
@@ -267,6 +272,16 @@ export function ReviewCard({
           <TriangleAlert aria-hidden="true" size={15} strokeWidth={2} />
           Salve ou descarte as alterações antes de decidir: a decisão vale para a revisão salva.
         </p>
+      ) : decideIn && !approved && review.state !== "rejected" && blockers.length > 0 ? (
+        <p className="review-card__hint" data-testid="review-decide-later">
+          Resolva o que falta acima; depois a decisão aparece em Para aprovar.
+        </p>
+      ) : decideIn && !approved && review.state !== "rejected" ? (
+        <div className="review-card__actions">
+          <NavLink className={cx("btn", "btn--approve", compact && "btn--sm")} to={decideIn} title={blockers.length > 0 ? blockers.join(" ") : undefined}>
+            <Check aria-hidden="true" size={compact ? 14 : 16} /> Decidir em Para aprovar (revisão {revision})
+          </NavLink>
+        </div>
       ) : rejecting ? (
         <div className="reject-box">
           <label className="field">

@@ -25,6 +25,7 @@ import type {
   EntityView,
 } from "../../api/types";
 import { Button, Callout, cx } from "../../components/ui";
+import { NavLink, paths } from "../../navigation";
 import {
   formatDateTime,
   formatSeconds,
@@ -254,7 +255,7 @@ function MergePanel({
   );
 }
 
-export function AuthoredScript({ projectId, splitKey, onMaterialized, onSpeechRateSaved }: Props) {
+export function AuthoredScript({ projectId, splitKey, onSpeechRateSaved }: Props) {
   const [view, setView] = useState<AuthoredScriptView | null>(null);
   const [entities, setEntities] = useState<EntityView[]>([]);
   const [story, setStory] = useState<AuthoredStory>(emptyStory());
@@ -436,29 +437,6 @@ export function AuthoredScript({ projectId, splitKey, onMaterialized, onSpeechRa
     }
   }
 
-  async function decide(decision: "approved" | "rejected") {
-    if (!current) return;
-    setBusy(true);
-    setError(null);
-    try {
-      const next = await api.decideAuthoredScript(projectId, {
-        expected_revision: current.revision,
-        decision,
-        note: note.trim() || null,
-      });
-      setView(next);
-      setNote("");
-      const draft = fromRevision(next);
-      setStory(draft.story);
-      setScenes(draft.scenes);
-      setDirty(false);
-      if (decision === "approved") onMaterialized?.();
-    } catch (failure) {
-      setError(errorMessage(failure));
-    } finally {
-      setBusy(false);
-    }
-  }
   async function saveRate() {
     if (!view) return;
     setSavingRate(true);
@@ -1120,33 +1098,15 @@ export function AuthoredScript({ projectId, splitKey, onMaterialized, onSpeechRa
         >
           Propor esta revisão
         </Button>
-        {pending && !view.needs_review && !dirty && (
-          <>
-            <Button
-              variant="primary"
-              icon={Check}
-              disabled={busy}
-              onClick={() => void decide("approved")}
-            >
-              Aprovar a revisão {current.revision}
-            </Button>
-            <Button
-              icon={X}
-              disabled={busy}
-              onClick={() => void decide("rejected")}
-            >
-              Recusar
-            </Button>
-          </>
-        )}
-        {pending && view.needs_review && (
-          <Button
-            icon={X}
-            disabled={busy}
-            onClick={() => void decide("rejected")}
+        {/* Decidir só em Para aprovar (Coletex, 12/10): a decisão abre lá, com o resumo, e volta para cá. */}
+        {pending && !dirty && (
+          <NavLink
+            className="btn btn--primary"
+            to={paths.inboxDecision("roteiro", projectId, paths.script(projectId))}
+            data-testid="authored-decide-in-inbox"
           >
-            Recusar
-          </Button>
+            <Check aria-hidden="true" size={16} /> Decidir em Para aprovar (revisão {current.revision})
+          </NavLink>
         )}
         {shownStale && !dirty && !shownRemoved && (
           <Button

@@ -1,13 +1,14 @@
 // Para aprovar (UX-S1): tipo de cada decisão, grupos pela relação real e o filtro da primeira tela.
 import type { PendingDecider, PendingItem } from "../../api/caixa";
 
-export type PendingKind = "videos" | "referencias" | "fichas" | "personagens" | "episodios" | "outros";
+export type PendingKind = "videos" | "referencias" | "fichas" | "personagens" | "roteiros" | "episodios" | "outros";
 
 export const KINDS: { id: PendingKind; label: string }[] = [
   { id: "videos", label: "Vídeos" },
   { id: "referencias", label: "Referências" },
   { id: "fichas", label: "Fichas" },
   { id: "personagens", label: "Personagens" },
+  { id: "roteiros", label: "Roteiros e prompts" },
   { id: "episodios", label: "Episódios" },
   { id: "outros", label: "Outros" },
 ];
@@ -17,6 +18,7 @@ const NOUNS: Record<PendingKind, [string, string]> = {
   referencias: ["referência nova", "referências novas"],
   fichas: ["item da ficha", "itens da ficha"],
   personagens: ["personagem novo", "personagens novos"],
+  roteiros: ["roteiro ou prompt", "roteiros e prompts"],
   episodios: ["pendência do episódio", "pendências do episódio"],
   outros: ["pendência", "pendências"],
 };
@@ -24,6 +26,8 @@ const NOUNS: Record<PendingKind, [string, string]> = {
 /** Tipo pela origem e pela ação registradas, nunca pelo título. */
 export function kindOf(item: PendingItem): PendingKind {
   if (item.source === "personagens_novos") return "personagens";
+  if (item.source === "roteiro" || item.source === "prompt") return "roteiros";
+  if (item.source === "ficha_dramatica" || item.source === "voz") return "fichas";
   if (item.action?.subject_type === "library_reference") return "referencias";
   if (item.action?.kind === "ficha_influencer" || item.action?.subject_type === "library_entity"
     || item.action?.subject_type === "library_variant" || item.source === "laboratorio") return "fichas";
@@ -42,6 +46,7 @@ export function groupPending(items: PendingItem[]): PendingGroupData[] {
     const kind = kindOf(item);
     const key = item.entity_id ? `entidade:${item.project_id}:${item.entity_id}:${kind}`
       : kind === "episodios" && item.project_id ? `episodio:${item.project_id}`
+      : kind === "roteiros" && item.project_id ? `roteiros:${item.project_id}`
       : item.key;
     const group = groups.get(key);
     if (group) group.items.push(item); else groups.set(key, { key, kind, label: "", items: [item] });
@@ -57,7 +62,7 @@ export function groupPending(items: PendingItem[]): PendingGroupData[] {
 function groupLabel({ kind, items }: Omit<PendingGroupData, "label">): string {
   const first = items[0]!;
   if (items.length === 1 && kind !== "referencias") return first.title;
-  const name = first.entity_name ?? (kind === "episodios" ? first.episode ?? first.project_name : null) ?? first.title;
+  const name = first.entity_name ?? (kind === "episodios" ? first.episode ?? first.project_name : kind === "roteiros" ? first.project_name : null) ?? first.title;
   return `${name} — ${items.length} ${NOUNS[kind][items.length === 1 ? 0 : 1]}`;
 }
 
