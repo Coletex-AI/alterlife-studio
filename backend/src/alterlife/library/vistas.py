@@ -33,11 +33,27 @@ def _decodificar(dados: bytes) -> np.ndarray:
     return img
 
 
+# Fundo medido na borda da imagem: o Gemini às vezes faz cinza-claro em vez de branco (Georginho, 12/10: borda em
+# 209–216; com o corte fixo em 225 a folha inteira virou "1 figura"). O corte acompanha o fundo, nunca acima de 225.
+FUNDO_CORTE_MAXIMO = 225
+FUNDO_FOLGA = 14
+FUNDO_CLARO_MINIMO = 180
+
+
+def _limiar_do_fundo(cinza: np.ndarray) -> int:
+    altura, largura = cinza.shape
+    b = max(2, min(altura, largura) // 50)
+    borda = np.concatenate([cinza[:b].ravel(), cinza[-b:].ravel(), cinza[:, :b].ravel(), cinza[:, -b:].ravel()])
+    referencia = float(np.percentile(borda, 5))
+    # Borda escura não é o fundo claro do Gemini (imagem sem fundo, figura encostada na borda): mantém o corte fixo.
+    return int(min(FUNDO_CORTE_MAXIMO, referencia - FUNDO_FOLGA)) if referencia >= FUNDO_CLARO_MINIMO else FUNDO_CORTE_MAXIMO
+
+
 def _mascara(img: np.ndarray) -> np.ndarray:
-    """Primeiro plano = tudo que não é o fundo claro e pouco saturado do Gemini."""
+    """Primeiro plano = tudo que não é o fundo claro e pouco saturado do Gemini (branco ou cinza-claro)."""
     cinza = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
     saturacao = cv2.cvtColor(img, cv2.COLOR_BGR2HSV)[:, :, 1]
-    fundo = (cinza > 225) & (saturacao < 30)
+    fundo = (cinza > _limiar_do_fundo(cinza)) & (saturacao < 30)
     m = (~fundo).astype(np.uint8)
     return cv2.morphologyEx(m, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
 

@@ -172,9 +172,12 @@ it("preparar ficha não inicia fila; o botão confirma a fala certa e mostra o a
   expect(screen.getByText("Lontra de frente")).not.toBeVisible();
   expect(confirmSheet).not.toHaveBeenCalled();
   expect(progress).not.toHaveBeenCalled();
+  // A transcrição errou o nome: a pessoa corrige no cartão antes de criar.
+  fireEvent.change(screen.getByRole("textbox", { name: /Nome do personagem/ }), { target: { value: "Lontrinha" } });
   fireEvent.click(screen.getByRole("button", { name: "Criar ficha e iniciar fila" }));
   await waitFor(() => expect(confirmSheet).toHaveBeenCalledOnce());
   expect(confirmSheet.mock.calls[0]![0]).toBe(7);
+  expect(confirmSheet.mock.calls[0]![2]).toBe("Lontrinha");
   expect(create).not.toHaveBeenCalled();
   expect(await screen.findByTestId("voice-sheet-progress")).toHaveTextContent("Frente: gerando");
   expect(screen.queryByRole("button", { name: "Criar ficha e iniciar fila" })).not.toBeInTheDocument();
@@ -191,4 +194,26 @@ it("resposta fora do formato devolve a fala para a caixa com o motivo", async ()
   fireEvent.submit(screen.getByRole("textbox", { name: "Mensagem" }).closest("form")!);
   expect(await screen.findByRole("alert")).toHaveTextContent("ficha_gemini.style");
   expect(screen.getByRole("textbox", { name: "Mensagem" })).toHaveValue("Cria o Jorginho");
+});
+
+it("o agente avisa sozinho quando a ficha para, mesmo com a janela fechada, e continua sem gerar de novo", async () => {
+  localStorage.setItem("dramatika.agente.fichas", JSON.stringify(["s9"]));
+  const parked = { id: "s9", name: "Georginho", kind: "character", style: "", description: "", state: "failed", variation_of: null, candidate_id: null,
+    created_at: "", finished_at: null, message: "parado para conferir", requested_by: "Coletex", conversation_url: null, conversation_images: 0,
+    requests: [{ id: "r1", view: "frente", label: "Frente", state: "done", attempts: 1, last_error: null, image_url: "/f.jpg" },
+      { id: "r2", view: "folha", label: "Folha (4 vistas)", state: "review", attempts: 1, last_error: "folha: achei 1 figura(s) na folha, não 4", image_url: "/h.jpg" }] } as never;
+  vi.spyOn(api, "geminiSheet").mockResolvedValue(parked);
+  const recheck = vi.spyOn(api, "geminiRecheck").mockResolvedValue({ ...(parked as object), state: "queued" } as never);
+  vi.spyOn(api, "voiceHistory").mockResolvedValue([{ id: 3, said: "pode criar", answer: "Criei", agent: "gemini", request_id: null, area: "projects",
+    prepared: { type: "ficha_gemini_criada", sheet_id: "s9", name: "Georginho", turn_id: 2 } }]);
+  render(<VoiceConversation route={{ page: "projects" }} />);
+  expect(await screen.findByText(/Parei folha \(4 vistas\) de Georginho para você conferir: achei 1 figura/)).toBeInTheDocument();
+  expect(screen.getByLabelText("1 avisos novos")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: /Conversar com o agente/ }));
+  fireEvent.click(screen.getByRole("button", { name: "Silenciar" }));
+  expect(await screen.findByRole("img", { name: "Folha (4 vistas)" })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Conferir de novo e continuar" }));
+  await waitFor(() => expect(recheck).toHaveBeenCalledWith("r2"));
+  expect(JSON.parse(localStorage.getItem("dramatika.agente.fichas")!)).toContain("s9");
+  localStorage.removeItem("dramatika.agente.fichas");
 });

@@ -2,6 +2,8 @@ import { Maximize2, Mic, Minus, Volume2, VolumeX, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { ApiError, api, type ConversationPlace, type VoiceTurn } from "../api/client";
 import { SheetProgress } from "./VoiceSheetProgress";
+import { useToast } from "./feedback";
+import { useSheetWatch, watchSheet, type SheetNews } from "../lib/sheetWatch";
 import type { Route } from "../navigation";
 import { NavLink, paths } from "../navigation";
 import { selectAgentVoice, useAgentVoices, type VoiceAgent } from "../lib/agentVoices";
@@ -19,6 +21,8 @@ export function VoiceConversation({ route }: { route: Route }) {
   const [text, setText] = useState("");
   const input = useRef<HTMLInputElement>(null);
   const [createdSheets, setCreatedSheets] = useState<Record<number, string>>({});
+  // Nome corrigido no cartão antes de criar (a transcrição erra nomes inventados: “Jorgim”, “Georginho”).
+  const [fixedNames, setFixedNames] = useState<Record<number, string>>({});
   const [open, setOpen] = useState(false);
   const [minimized, setMinimized] = useState(false);
   const [pos, setPos] = useState<{ x: number; y: number } | null>(null);
@@ -28,6 +32,11 @@ export function VoiceConversation({ route }: { route: Route }) {
   const hasNaturalVoice = voices.some(available => /natural/i.test(available.name));
   const [muted, setMuted] = useState(false);
   const [turns, setTurns] = useState<VoiceTurn[]>([]);
+  // Avisos do agente sobre o que ele está executando (T70): ficam na conversa, são falados e, com a janela
+  // fechada ou minimizada, viram aviso na tela e um ponto no botão.
+  const [notes, setNotes] = useState<(SheetNews & { at: number })[]>([]);
+  const [unread, setUnread] = useState(0);
+  const notify = useToast();
   const [status, setStatus] = useState("");
   const [busy, setBusy] = useState(false);
   const [recording, setRecording] = useState(false);
@@ -72,8 +81,18 @@ export function VoiceConversation({ route }: { route: Route }) {
     setError(String((err as Error).message ?? err) + problems);
   }
 
+  const openRef = useRef(false);
+  const minimizedRef = useRef(false);
+  useSheetWatch(news => {
+    const visible = openRef.current && !minimizedRef.current;
+    setNotes(prev => [...prev, ...news.map(n => ({ ...n, at: Date.now() }))].slice(-20));
+    if (visible) speak(news.map(n => n.text).join(" "), generation.current);
+    else { setUnread(n => n + news.length); news.forEach(n => notify(n.text, n.tone)); }
+  });
+
   function receive(turn: VoiceTurn, version: number) {
     if (version !== generation.current) return;
+    if (turn.prepared?.type === "ficha_gemini_criada") watchSheet(turn.prepared.sheet_id);
     // Confirmação por voz: a fala que preparou a ficha passa a mostrar o andamento, não o botão.
     const created = turn.prepared?.type === "ficha_gemini_criada" ? turn.prepared : null;
     setTurns(prev => [...prev.map(t => created && t.id === created.turn_id && t.prepared?.type === "ficha_gemini"
@@ -100,9 +119,11 @@ export function VoiceConversation({ route }: { route: Route }) {
     const version = generation.current;
     setBusy(true); setError("");
     try {
-      const sheet = await api.voiceConfirmSheet(turn.id, currentPlace());
+      const fixed = fixedNames[index]?.trim();
+      const sheet = await api.voiceConfirmSheet(turn.id, currentPlace(), fixed && fixed !== turn.prepared.fields.name ? fixed : undefined);
       if (version !== generation.current) return;
       setCreatedSheets(previous => ({ ...previous, [index]: sheet.id }));
+      watchSheet(sheet.id);
       setBusy(false); setStatus(`Ficha de ${sheet.name} criada; as imagens entraram na fila do Gemini.`);
     } catch (err) {
       if (version === generation.current) { setBusy(false); setError(String((err as Error).message ?? err)); }
@@ -199,8 +220,12 @@ export function VoiceConversation({ route }: { route: Route }) {
     window.addEventListener("pointermove", move); window.addEventListener("pointerup", up);
   }
 
+  openRef.current = open;
+  minimizedRef.current = minimized;
+  useEffect(() => { if (open && !minimized) setUnread(0); }, [open, minimized]);
+
   return <>
-    <button ref={trigger} className="btn btn--sm voice-trigger" type="button" aria-expanded={open} aria-controls="voice-panel" onClick={() => open ? close() : setOpen(true)}><Mic size={16} aria-hidden="true" /> Conversar com o agente</button>
+    <button ref={trigger} className="btn btn--sm voice-trigger" type="button" aria-expanded={open} aria-controls="voice-panel" onClick={() => open ? close() : setOpen(true)}><Mic size={16} aria-hidden="true" /> Conversar com o agente{unread > 0 && <span className="voice-trigger__dot" aria-label={`${unread} avisos novos`}>{unread}</span>}</button>
     {open && <aside ref={panel} id="voice-panel" className={`voice-panel voice-chat${minimized ? " is-minimized" : ""}`} style={position} role="dialog" aria-modal="false" aria-labelledby="voice-title" onKeyDown={event => { if (event.key === "Escape") { event.stopPropagation(); close(); } }}>
       {/* Janela de chat flutuante (Coletex, 12/10): arrasta pelo topo, minimiza; o que foi dito e decidido fica à vista. */}
       <header className="voice-chat__header" onPointerDown={dragStart}>
@@ -225,7 +250,9 @@ export function VoiceConversation({ route }: { route: Route }) {
               const sheetId = prepared.sheet_id ?? createdSheets[index];
               const blocked = prepared.requests.some(item => item.problems.length > 0);
               return <section className="voice-card" aria-label={`Ficha preparada: ${prepared.fields.name}`}>
-                <h3>{prepared.fields.name} <small>· {prepared.fields.kind === "character" ? "personagem" : prepared.fields.kind === "setting" ? "cenário" : "objeto"}</small></h3>
+                <h3>{sheetId ? prepared.fields.name : <label className="voice-card__name">Nome <input value={fixedNames[index] ?? prepared.fields.name} maxLength={120}
+                  onChange={event => setFixedNames(previous => ({ ...previous, [index]: event.target.value }))} aria-label="Nome do personagem (corrija se a transcrição errou)" /></label>}
+                  {" "}<small>· {prepared.fields.kind === "character" ? "personagem" : prepared.fields.kind === "setting" ? "cenário" : "objeto"}</small></h3>
                 <dl>
                   <dt>Estilo</dt><dd>{prepared.fields.style}</dd>
                   <dt>Aparência</dt><dd>{prepared.fields.description}</dd>
@@ -244,6 +271,10 @@ export function VoiceConversation({ route }: { route: Route }) {
               ? <p className="ws-meta-note">Andamento na ficha preparada acima.</p>
               : <SheetProgress sheetId={turn.prepared.sheet_id} preparedBy={turn.model} />)}
           </div>
+        </div>)}
+        {notes.map(note => <div key={`${note.at}-${note.text}`} className={`voice-bubble voice-bubble--agent voice-bubble--news is-${note.tone}`} role="status">
+          <span className="voice-bubble__who">Agente · andamento</span><p>{note.text}</p>
+          {note.candidateId && <p><NavLink className="btn btn--primary btn--sm" to={paths.candidate(note.candidateId)}>Conferir o resultado</NavLink></p>}
         </div>)}
         {(status || error) && <p className={error ? "voice-chat__error" : "voice-chat__note"} role={error ? "alert" : "status"}>{error || status}</p>}
       </div>
