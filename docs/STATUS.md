@@ -1,5 +1,15 @@
 # STATUS — AlterLife Studio
 
+## INT29 — Os 7 pontos do teste de ponta a ponta de 12/10, aplicada e enviada — 13/10/2026
+
+- main `a35181d` (ramo `claude/e2e-correcoes`), sem migração; tags `antes-int29`/`archive/int29-aceita`; backup
+  `antes-int29-studio-v63-…Z.sqlite3` (integrity ok, 21 projetos); nada em andamento antes.
+- Voz liga o motor local ao gerar (sem motor: manda rodar instalar-tudo.bat); conversa de Para aprovar conhece o lote;
+  tempo de segmento tolerante no Laboratório ("0,00 s"); lixeira nomeada; Novo episódio só diz "não há anterior" com
+  a resposta atual; História de obra autoral leva ao Roteiro; conexão principal do Flow igual no topo e na Produção.
+- Não reproduzido em teste: o piscar de "não há anterior" (um quadro de renderização); o teste cobre o "Carregando".
+- Testes: backend 1835 passed, 2 skipped, 1 xfailed; frontend 736/736. 8742 e 8799 religados, dist novo servido.
+
 ## INT28 — Decidir só em Para aprovar, aplicada e enviada — 13/10/2026
 
 - main `a1971fc` (ramo `claude/decisoes-para-aprovar`: `ad4c01d` + `a1971fc`), sem migração; tags `antes-int28` e
