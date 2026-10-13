@@ -100,10 +100,10 @@ def test_button_confirms_by_turn_id_once_and_only_in_its_page(settings, db, mode
     turn = voice.converse_text(settings, db, SERIES, "Cria um dinossauro infantil chamado Jorginho")
     place = SERIES.model_dump()
     with TestClient(create_app(settings), base_url="http://127.0.0.1") as client:
-        other = client.post(f"/api/voice-conversation/ficha/{turn['id']}/confirmar", json=place | {"page": "inbox", "area": "inbox"})
+        other = client.post(f"/api/voice-conversation/ficha/{turn['id']}/confirmar", json={"place": place | {"page": "inbox", "area": "inbox"}})
         assert other.status_code == 404
-        one = client.post(f"/api/voice-conversation/ficha/{turn['id']}/confirmar", json=place)
-        two = client.post(f"/api/voice-conversation/ficha/{turn['id']}/confirmar", json=place)
+        one = client.post(f"/api/voice-conversation/ficha/{turn['id']}/confirmar", json={"place": place, "name": "Jorginho"})
+        two = client.post(f"/api/voice-conversation/ficha/{turn['id']}/confirmar", json={"place": place})
     assert one.status_code == 200 and two.status_code == 200 and one.json()["id"] == two.json()["id"]
     assert counts(db)[0] == 1
 
@@ -114,3 +114,12 @@ def test_agent_instance_cannot_confirm(settings, db, model):
     voice.converse_text(agent, db, SERIES, "Cria um dinossauro infantil chamado Jorginho")
     turn = voice.converse_text(agent, db, SERIES, "Pode criar")
     assert turn["prepared"] is None and counts(db) == (0, 0, 0)
+
+
+def test_person_fixes_the_misheard_name_before_creating(settings, db, model):
+    model.replies = [answer(ficha_gemini=JORGINHO | {"name": "Georginho"})]
+    turn = voice.converse_text(settings, db, SERIES, "o nome é Jorginho")
+    sheet = voice.confirm_sheet(settings, db, SERIES, turn["id"], name="Jorginho")
+    assert sheet["name"] == "Jorginho"
+    stored = next(t for t in voice.history(db, SERIES) if t["id"] == turn["id"])
+    assert stored["prepared"]["fields"]["name"] == "Jorginho" and stored["prepared"]["name_fixed_by_person"] is True

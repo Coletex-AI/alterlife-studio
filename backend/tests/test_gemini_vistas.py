@@ -253,3 +253,39 @@ def test_criar_ficha_com_descricao_com_nota_interna_e_recusado_na_origem(setup):
     assert answer.status_code == 422 and answer.json()["detail"]["code"] == "prompt_prevoo"
     assert client.get(gemini_web.SHEETS_PATH).json()["sheets"] == []
     assert hashlib.sha256(real("referencia1.jpg")).hexdigest()  # fixture presente
+
+
+# ---------------------------------------------------------------- T70: fundo cinza e conferir de novo (Georginho, 12/10)
+
+
+def test_folha_com_fundo_cinza_claro_tem_4_recortes():
+    # O Gemini fez o fundo cinza-claro (borda 209–216): com o corte fixo em 225 a folha inteira virava "1 figura".
+    crops = vistas.recortar_folha(real("georginho-folha-fundo-cinza.jpg"))
+    assert [c.vista for c in crops] == ["frente", "tres-quartos", "perfil", "costas"]
+    larguras = [c.caixa[2] - c.caixa[0] for c in crops]
+    assert max(larguras) < 1.8 * min(larguras)
+    front = real("georginho-frente.jpg")
+    assert all(vistas.identidade_confere(front, c.png, c.vista)[0] for c in crops)
+
+
+def test_conferir_de_novo_libera_a_folha_parada_e_continua_as_vistas_sem_gerar(setup, monkeypatch):
+    client, ext = setup
+    made = sheet(client, views=["frente", "folha", "close"])
+    deliver(ext, nxt(ext)["task"], real("georginho-frente.jpg"))
+    original = vistas.recortar_folha
+    monkeypatch.setattr(vistas, "recortar_folha", lambda body: (_ for _ in ()).throw(ValueError("achei 1 figura(s) na folha, não 4")))
+    answer = deliver(ext, nxt(ext)["task"], real("georginho-folha-fundo-cinza.jpg")).json()
+    assert answer["state"] == "review"
+    parked = client.get(f"{gemini_web.SHEETS_PATH}/{made['id']}").json()
+    assert [r["state"] for r in parked["requests"]] == ["done", "review", "cancelled"]
+    folha = parked["requests"][1]["id"]
+    # Ainda com o recorte antigo: continua parada, com o motivo, e nada volta à fila.
+    still = client.post(f"/api/gemini-web/pedidos/{folha}/conferir-de-novo")
+    assert still.status_code == 422 and "Continua parada" in still.text
+    monkeypatch.setattr(vistas, "recortar_folha", original)
+    ok = client.post(f"/api/gemini-web/pedidos/{folha}/conferir-de-novo")
+    assert ok.status_code == 200
+    body = ok.json()
+    assert body["state"] == "queued" and [r["state"] for r in body["requests"]] == ["done", "done", "queued"]
+    task = nxt(ext)["task"]
+    assert task["view"] == "close"  # só a vista que faltava; a folha não é pedida de novo

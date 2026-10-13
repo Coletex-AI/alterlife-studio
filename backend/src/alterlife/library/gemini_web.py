@@ -931,6 +931,44 @@ def store_result(db: Database, root: Path, candidates_root: Path, link_id: str, 
     }
 
 
+def recheck_parked(db: Database, root: Path, candidates_root: Path, request_id: str) -> dict[str, Any]:
+    """"Conferir de novo e continuar": a imagem que parou para conferência passa outra vez pelas travas, sem gerar
+    nada (Georginho, 12/10: a folha estava certa e o recorte não via o fundo cinza). Passou: a vista fica pronta e as
+    vistas canceladas pela parada voltam à fila. Não passou: continua parada, com o motivo de agora."""
+    with db.read() as conn:
+        row = conn.execute("SELECT * FROM gemini_web_requests WHERE id = ?", (request_id,)).fetchone()
+        if row is None:
+            raise NotFound("Pedido do Gemini não encontrado.", request_id=request_id)
+        if not row["needs_review"] or not row["result_file"]:
+            raise _fail("Só uma vista parada para conferir, com a imagem recebida, pode ser conferida de novo.")
+        body = safe_join(root / row["sheet_id"], row["result_file"]).read_bytes()
+        problem, similarity, crops = _check_view(root, conn, row, body)
+        identity_problem, scores = _check_identity(root, conn, row, body, crops) if problem is None else (None, {})
+        problem = problem or identity_problem
+    if problem is not None:
+        raise _fail(f"Continua parada: {problem}.", "gemini_web_still_parked")
+    for crop in crops:
+        (root / row["sheet_id"] / f"{row['position'] + 1:02d}-folha-{crop.vista}.png").write_bytes(crop.png)
+    info = inspect_image(body)
+    with db.transaction() as conn:
+        conn.execute(
+            "UPDATE gemini_web_requests SET state = 'done', needs_review = 0, last_error = NULL, finished_at = ?, "
+            "result_sha256 = ?, width = ?, height = ?, pose_similarity = ?, identity_scores_json = ? WHERE id = ?",
+            (utc_now(), hashlib.sha256(body).hexdigest(), info.width, info.height, similarity, json.dumps(scores),
+             request_id),
+        )  # fmt: skip
+        conn.execute("UPDATE gemini_web_requests SET state = 'queued' WHERE sheet_id = ? AND state = 'cancelled'",
+                     (row["sheet_id"],))  # fmt: skip
+        open_count = conn.execute(
+            "SELECT COUNT(*) AS n FROM gemini_web_requests WHERE sheet_id = ? AND state != 'done'", (row["sheet_id"],)
+        ).fetchone()["n"]
+        conn.execute("UPDATE gemini_web_sheets SET state = 'queued', finished_at = NULL, message = NULL WHERE id = ?",
+                     (row["sheet_id"],))  # fmt: skip
+    if open_count == 0:
+        _finish_sheet(db, root, candidates_root, row["sheet_id"])
+    return get_sheet(db, row["sheet_id"])
+
+
 def _finish_sheet(db: Database, root: Path, candidates_root: Path, sheet_id: str) -> str:
     """Todas as vistas chegaram: monta o pacote G01 (origem gemini-web) e entra em Personagens novos."""
     with db.read() as conn:
@@ -1055,6 +1093,12 @@ def register_routes(app, settings, db: Database, linked) -> None:
     def prompt_revision(request_id: str, body: PromptRevision) -> dict:
         human()
         return revise_prompt(db, request_id, body)
+
+    @app.post("/api/gemini-web/pedidos/{request_id}/conferir-de-novo", tags=["biblioteca"],
+              operation_id="gemini_web_recheck")
+    def recheck(request_id: str) -> dict:
+        human()
+        return recheck_parked(db, root, candidates_root, request_id)
 
     @app.post(SHEETS_PATH, tags=["biblioteca"], status_code=201, operation_id="gemini_web_sheet_create")
     def sheet_create(body: SheetCreate) -> dict:

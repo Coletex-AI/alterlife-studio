@@ -367,8 +367,8 @@ export const api = {
     return request<VoiceTurn>("POST", "/api/voice-conversation", { place, audio_base64 });
   },
   voiceText: (text: string, place: ConversationPlace) => request<VoiceTurn>("POST", "/api/voice-conversation/text", { text, place }),
-  voiceConfirmSheet: (turnId: number, place: ConversationPlace) =>
-    request<GeminiSheet>("POST", `/api/voice-conversation/ficha/${turnId}/confirmar`, place),
+  voiceConfirmSheet: (turnId: number, place: ConversationPlace, name?: string) =>
+    request<GeminiSheet>("POST", `/api/voice-conversation/ficha/${turnId}/confirmar`, { place, ...(name ? { name } : {}) }),
   // Personagens novos (G01): candidatos do Colab/Gemini; aprovar, recusar e pedir variação só pela pessoa.
   candidates: () => request<{ candidates: Candidate[] }>("GET", "/api/candidatos"),
   getCandidate: (id: string) => request<Candidate>("GET", `/api/candidatos/${enc(id)}`),
@@ -383,6 +383,7 @@ export const api = {
   geminiSheets: () => request<{ sheets: GeminiSheet[]; pause_seconds: number }>("GET", "/api/gemini-web/fichas"),
   createGeminiSheet: (body: GeminiSheetCreate) => request<GeminiSheet>("POST", "/api/gemini-web/fichas", body),
   geminiSheet: (id: string) => request<GeminiSheet>("GET", `/api/gemini-web/fichas/${enc(id)}`),
+  geminiRecheck: (requestId: string) => request<GeminiSheet>("POST", `/api/gemini-web/pedidos/${enc(requestId)}/conferir-de-novo`),
   previewGeminiSheet: (body: { kind: GeminiSheetCreate["kind"]; style: string; description: string; has_reference: boolean }) =>
     request<{ requests: { view: string; label: string; prompt: string; problems: string[] }[] }>("POST", "/api/gemini-web/fichas/preview", body),
   reviseGeminiPrompt: (id: string, prompt: string, recover_identity: boolean) =>

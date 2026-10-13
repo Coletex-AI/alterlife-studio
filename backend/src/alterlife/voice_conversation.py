@@ -166,12 +166,23 @@ def _create_prepared_sheet(settings, db, turn_id: int, turn: dict) -> dict:
         row = conn.execute("SELECT turn_json FROM page_conversation WHERE id = ?", (turn_id,)).fetchone()
         stored = json.loads(row[0])
         stored["prepared"]["sheet_id"] = sheet["id"]
+        stored["prepared"]["fields"] = turn["prepared"]["fields"]
+        if turn["prepared"].get("name_fixed_by_person"):
+            stored["prepared"]["name_fixed_by_person"] = True
         conn.execute("UPDATE page_conversation SET turn_json = ? WHERE id = ?",
                      (json.dumps(stored, ensure_ascii=False), turn_id))
     return sheet
 
 
-def confirm_sheet(settings, db, place: Place, turn_id: int) -> dict:
+class SheetConfirm(BaseModel):
+    """Confirmação pelo botão: o lugar da conversa e, se a pessoa corrigiu no cartão, o nome (a transcrição erra nomes
+    inventados: "Jorgim", "Georginho" — 12/10)."""
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    place: Place
+    name: str | None = Field(default=None, min_length=1, max_length=gemini_web.MAX_NAME_CHARS)
+
+
+def confirm_sheet(settings, db, place: Place, turn_id: int, name: str | None = None) -> dict:
     """Botão "Criar ficha e iniciar fila" da conversa: confirma a preparação desta página pelo id da fala."""
     with db.read() as conn:
         row = conn.execute("SELECT page_key, turn_json FROM page_conversation WHERE id = ?", (turn_id,)).fetchone()
@@ -183,7 +194,10 @@ def confirm_sheet(settings, db, place: Place, turn_id: int) -> dict:
         raise InvalidOperation("Essa fala não preparou uma ficha.", code="voice_nothing_to_confirm")
     if prepared.get("sheet_id"):
         return gemini_web.get_sheet(db, prepared["sheet_id"])
-    return _create_prepared_sheet(settings, db, turn_id, turn | {"id": turn_id})
+    if name and name != prepared["fields"]["name"]:
+        prepared["fields"] = GeminiPreparation(**(prepared["fields"] | {"name": name})).model_dump()
+        prepared["name_fixed_by_person"] = True
+    return _create_prepared_sheet(settings, db, turn_id, turn | {"id": turn_id, "prepared": prepared})
 
 
 
@@ -440,10 +454,10 @@ def register_voice_routes(app, settings, db):
         return history(db, Place(project_id=project_id, page=page, area=area, route=route))
 
     @app.post("/api/voice-conversation/ficha/{turn_id}/confirmar", tags=["voz"], operation_id="voice_confirm_sheet")
-    def post_confirm_sheet(turn_id: int, body: Place) -> dict:
+    def post_confirm_sheet(turn_id: int, body: SheetConfirm) -> dict:
         if settings.reviewer_kind != "human" or current_agent():
             raise InvalidOperation("Só a pessoa confirma a ficha preparada.", code="voice_human_required")
-        return confirm_sheet(settings, db, body, turn_id)
+        return confirm_sheet(settings, db, body.place, turn_id, body.name)
 
     @app.post("/api/voice-conversation/text", tags=["voz"], operation_id="voice_text")
     def post_text(body: TextMessage) -> dict:
