@@ -1,5 +1,24 @@
 # STATUS — AlterLife Studio
 
+## INT27 — T67 (arquivar) + entrega completa, aplicada e enviada ao GitHub — 13/10/2026
+
+- main `d69bec8` = `ae51ac2` + T67 (`b980beb`) + entrega completa (`44ee0de`), merges `--no-ff`; tags `antes-int27`
+  e `archive/int27-aceita`. Banco v62 → **v63** (0063 `archived_items`); backup `antes-int27-studio-v62-…Z.sqlite3`
+  (integrity ok, 21 projetos) além do automático do start.ps1. Antes: 0 trocas enviadas, 0 Gemini, 0 filas, 0 tarefas.
+- T67: arquivar pela tela em 8 tipos (filtros nas listas e em Para aprovar; bloqueios de item em andamento);
+  Mais → Arquivados com Restaurar; "Remover da biblioteca" à vista no passo Conferir.
+- Entrega completa: TVideo e vTower em `ferramentas/` (só código; versões travadas dos ambientes de referência);
+  busca Área de Trabalho → `ferramentas/`; Laboratório usa o Python do TVideo quando falta o ambiente de pesquisa;
+  `instalar-tudo.bat`. Ensaio num clone novo (`C:\Users\Coletex\dramatika-ensaio-1310`, `-SemWinget -SemExtensao`,
+  Área de Trabalho desligada): saída 0; ferramentas `available` no clone; transcrição real pelo TVideo/base.
+  Corrigido no ensaio: `instalar-motor-voz.ps1` parava numa máquina sem torch (stderr com `Stop` no PS 5.1).
+- Testes do ramo de integração: backend **1815 passed, 2 skipped, 1 xfailed**; frontend **726/726** (uma rodada
+  concorrente com o backend teve 1 falha de tempo; duas rodadas isoladas, 726/726).
+- 8742 e 8799 religados por `reiniciar-estudio.ps1`; `/api/arquivados` responde nos dois; 8742 serve o dist novo.
+- README virou página inicial; o texto anterior está em `docs/HISTORICO-DAS-ETAPAS.md`. Push da `main` para
+  `Coletex-AI/alterlife-studio` (privado) autorizado por Coletex em 13/10.
+- Não validado: Windows realmente limpo (o ensaio usou programas já instalados; winget não exercitado).
+
 ## T65 — Corpo compatível no Novo vídeo, entrega isolada — 12/10/2026
 
 - Implementação `163f09a`; main `f7d3209` (interface v62/conversa global) mesclada no ramo por `6a89d7a`.
