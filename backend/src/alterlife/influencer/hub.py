@@ -68,9 +68,13 @@ def hub(db: Database, store: MediaStore) -> InfluencerHub:
         hidden_people = archived_ids(conn, "influencer")
         hidden_motions = archived_ids(conn, "movimento")
         hidden_requests = archived_ids(conn, "pedido_video")
-        requests = [swaps.public(conn, r) for r in conn.execute(
-            "SELECT * FROM influencer_swaps ORDER BY created_at DESC, id DESC"
-        ).fetchall() if r["id"] not in hidden_requests and r["project_id"] not in hidden_projects]
+        requests = [
+            swaps.public(conn, r)
+            for r in conn.execute(
+                "SELECT * FROM influencer_swaps ORDER BY created_at DESC, id DESC"
+            ).fetchall()
+            if r["id"] not in hidden_requests and r["project_id"] not in hidden_projects
+        ]
         by_entity: dict[str, list[dict]] = {}
         for request in requests:
             for entity_id in {p["entity_id"] for p in request["intent"]["people"]}:

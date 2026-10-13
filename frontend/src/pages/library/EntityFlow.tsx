@@ -778,19 +778,18 @@ function ReviewStep({ workspace, entity, mark, onChanged, footer }: { workspace:
         <NavLink to={paths.library(projectId)} className="btn btn--ghost">
           <span>Voltar à Biblioteca</span>
         </NavLink>
+        {/* T67 (Coletex, 12/10: "não tem nenhuma opção de remover nada"): à vista, não mais dentro de "opções avançadas". */}
+        <Button variant="ghost" icon={Trash2} onClick={() => void remove()}>
+          Remover da biblioteca…
+        </Button>
       </div>
 
       <details className="flow-more">
         <summary>
-          Histórico e opções avançadas
+          Histórico deste item
           <ChevronDown className="flow-more__chevron" aria-hidden="true" size={14} strokeWidth={2} />
         </summary>
         <RevisionHistory title="Histórico deste item" revision={entity.revision} load={() => api.entityRevisions(entity.id)} changeLabels={LIBRARY_CHANGE_KINDS} />
-        <div className="danger-zone">
-          <Button variant="ghost" icon={Trash2} onClick={() => void remove()}>
-            Remover da biblioteca…
-          </Button>
-        </div>
       </details>
       <StepFooter footer={footer} />
     </div>

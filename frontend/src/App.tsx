@@ -1,4 +1,4 @@
-import { AudioLines, ChevronDown, FlaskConical, FolderOpen, Inbox, Library, Link2, Megaphone, Monitor, Moon, Plus, Settings, Sparkles, Sun, UserRound, type LucideIcon } from "lucide-react";
+import { Archive, AudioLines, ChevronDown, FlaskConical, FolderOpen, Inbox, Library, Link2, Megaphone, Monitor, Moon, Plus, Settings, Sparkles, Sun, UserRound, type LucideIcon } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { ConfirmProvider, ToastProvider } from "./components/feedback";
 import { FlowStatusIndicator } from "./components/FlowStatus";
@@ -37,6 +37,7 @@ import { CreateInfluencer } from "./pages/influencer/CreateInfluencer";
 import { NewInfluencerVideo } from "./pages/influencer/NewInfluencerVideo";
 import { LibraryDirectory } from "./pages/library/LibraryDirectory";
 import { VoicesPage } from "./pages/voices/VoicesPage";
+import { ArchivedPage } from "./pages/ArchivedPage";
 import { NewEpisode } from "./pages/newProject/NewEpisode";
 import { NavigationProvider, NavLink, parseHash, paths, useNavigation, type Route } from "./navigation";
 
@@ -117,11 +118,12 @@ function CreateMenu() {
 
 function MoreMenu({ route }: { route: Route }) {
   const { navigate } = useNavigation();
-  return <TopMenu label="Mais" active={["candidates", "voices", "flow", "laboratory"].includes(route.page)}>
+  return <TopMenu label="Mais" active={["candidates", "voices", "flow", "laboratory", "archived"].includes(route.page)}>
     <NavLink to={paths.candidates} current={route.page === "candidates"}><Sparkles aria-hidden="true" size={16} /> Personagens novos</NavLink>
     <NavLink to={paths.voices} current={route.page === "voices"}><AudioLines aria-hidden="true" size={16} /> Vozes</NavLink>
     <NavLink to={paths.flow} current={route.page === "flow"}><Link2 aria-hidden="true" size={16} /> Flow</NavLink>
     <NavLink to={paths.laboratory()} current={route.page === "laboratory"}><FlaskConical aria-hidden="true" size={16} /> Laboratório</NavLink>
+    <NavLink to={paths.archived} current={route.page === "archived"}><Archive aria-hidden="true" size={16} /> Arquivados</NavLink>
     <a href={paths.inbox} onClick={event => {
       if (event.ctrlKey || event.metaKey || event.shiftKey || event.button !== 0) return;
       event.preventDefault();
@@ -162,6 +164,7 @@ function Shell() {
       project: "Estúdio",
       library: "Biblioteca",
       voices: "Vozes",
+      archived: "Arquivados",
       episode: "Novo episódio de série",
     };
     const areas = { estudio: "Estúdio", esteira: "Progresso por cena", roteiro: "Roteiro", cena: "Cena", historia: "História", biblioteca: "Biblioteca", prompts: "Prompts", analise: "Análise", producao: "Produção", fila: "Fila do Flow", influencer: "Influencer", publicacao: "Publicação" } as const;
@@ -316,6 +319,8 @@ function Shell() {
           <LibraryDirectory />
         ) : route.page === "voices" ? (
           <VoicesPage />
+        ) : route.page === "archived" ? (
+          <ArchivedPage />
         ) : route.page === "episode" ? (
           <div className="page page--narrow"><h1>Novo episódio de série</h1><NewEpisode initialOpen onCancel={() => void navigate(paths.series)} /></div>
         ) : (

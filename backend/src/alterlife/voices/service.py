@@ -191,7 +191,11 @@ def _voice_row(conn: sqlite3.Connection, voice_id: str) -> sqlite3.Row:
 
 def list_voices(db: Database) -> list[VoiceView]:
     with db.read() as conn:
-        rows = conn.execute("SELECT * FROM voices ORDER BY name COLLATE NOCASE, created_at").fetchall()
+        rows = conn.execute(
+            # T67: voz arquivada pela pessoa sai da biblioteca e da escolha; abrir pelo id continua.
+            "SELECT * FROM voices v WHERE NOT EXISTS (SELECT 1 FROM archived_items a WHERE a.kind = 'voz' "
+            "AND a.item_id = v.id AND a.state = 'archived') ORDER BY name COLLATE NOCASE, created_at"
+        ).fetchall()
         return [_voice_view(conn, r) for r in rows]
 
 

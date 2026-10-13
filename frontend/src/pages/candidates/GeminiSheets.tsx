@@ -5,6 +5,7 @@ import { Ban, ChevronDown, ChevronRight, Eye, ImagePlus, Sparkles, TriangleAlert
 import { useEffect, useState, type FormEvent } from "react";
 import { api, errorMessage } from "../../api/client";
 import type { CandidateKind, GeminiSheet } from "../../api/candidates";
+import { ArchiveButton } from "../../components/ArchiveButton";
 import { useToast } from "../../components/feedback";
 import { Button, cx } from "../../components/ui";
 import { useResource } from "../../lib/useResource";
@@ -212,6 +213,7 @@ export function GeminiSheetQueue({ sheets, pauseSeconds, open, onToggle, onChang
               <span className="gem-sheet__actions">
                 {sheet.state === "done" && sheet.candidate_id && <Button size="sm" variant="ghost" icon={Eye} onClick={() => onShowCandidate(sheet.candidate_id!)}>Ver candidato</Button>}
                 {sheet.state === "queued" && <Button size="sm" variant="ghost" icon={Ban} onClick={() => void cancel(sheet)}>Cancelar o que falta</Button>}
+                {sheet.state !== "queued" && <ArchiveButton kind="ficha_gemini" itemId={sheet.id} name={sheet.name} onArchived={() => void onChanged()} />}
               </span>
             </header>
             {needs.map((r) => (

@@ -4,6 +4,7 @@ import { X } from "lucide-react";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { api, errorMessage, urls } from "../../api/client";
 import type { HubSwapRequest } from "../../api/swaps";
+import { ArchiveButton } from "../../components/ArchiveButton";
 import { useReveal } from "../../components/ShowDestination";
 import { Button, Callout, IconButton, cx } from "../../components/ui";
 import { NavLink, paths, useNavigation } from "../../navigation";
@@ -55,7 +56,7 @@ const GROUPS: { id: Exclude<VideoGroup, "movimentos">; label: string; anchor: st
 
 const when = (iso: string) => new Date(iso).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 
-function VideoRow({ request: r, title, projectName, open, returnTo }: { request: HubSwapRequest; title: string; projectName?: string; open: () => void; returnTo: string }) {
+function VideoRow({ request: r, title, projectName, open, returnTo, reload }: { request: HubSwapRequest; title: string; projectName?: string; open: () => void; returnTo: string; reload: () => Promise<void> }) {
   const newVideo = paths.influencerVideo({ projectId: r.project_id, entityId: r.intent.people[0]?.entity_id, motionId: r.intent.motion_id });
   const spent = r.segments.reduce((sum, s) => sum + (s.state === "done" ? s.cost_credits ?? 0 : 0), 0);
   // Coletex, 12/10: “precisa ter alguma descrição para saber de qual vídeo é”: título, miniatura e horário do pedido.
@@ -76,6 +77,8 @@ function VideoRow({ request: r, title, projectName, open, returnTo }: { request:
         : r.state === "sent" ? <NavLink className="btn btn--secondary btn--sm" to={paths.flow}>Ver no Flow</NavLink>
         : r.state === "failed" || r.review === "redo" ? <Button size="sm" onClick={open}>Ver o problema</Button>
         : <Button size="sm" onClick={open}>Assistir</Button>}
+      {/* T67: enviado ao Flow não sai da lista até voltar (o servidor também recusa). */}
+      {r.state !== "sent" && <ArchiveButton kind="pedido_video" itemId={r.id} name={`${title} · ${when(r.created_at)}`} onArchived={() => void reload()} />}
     </div>
   </li>;
 }
@@ -163,7 +166,7 @@ export function VideoList({ requests, names, motions, reload, movements, returnT
     </div>
     {groups.map(g => <div key={g.id} role="tabpanel" id={`${g.anchor}-lista`} aria-labelledby={g.anchor} hidden={active !== g.id} data-reveal={`videos:${g.id}`}>
       {g.rows.length ? <ul className="video-rows">
-        {g.rows.map(r => <VideoRow key={r.id} request={r} title={titleOf(r)} projectName={names?.get(r.project_id)} open={() => setOpenId(r.id)} returnTo={returnTo} />)}
+        {g.rows.map(r => <VideoRow key={r.id} request={r} title={titleOf(r)} projectName={names?.get(r.project_id)} open={() => setOpenId(r.id)} returnTo={returnTo} reload={reload} />)}
       </ul> : <p className="video-list__empty">{g.empty}</p>}
     </div>)}
     {movements && <div role="tabpanel" id="videos-movimentos-lista" aria-labelledby="videos-movimentos" hidden={active !== "movimentos"} data-reveal="videos:movimentos">

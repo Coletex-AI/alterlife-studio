@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { api, errorMessage } from "../../api/client";
 import type { PublicationAgenda, PublicationDraft, PublicationReadingBody, PublicationSuggestion, PublicationView } from "../../api/types";
 import { useConfirm, useToast } from "../../components/feedback";
+import { ArchiveButton } from "../../components/ArchiveButton";
 import { ProjectNav } from "../../components/ProjectNav";
 import { Button, Callout, EmptyState, Section, cx } from "../../components/ui";
 import { useResource } from "../../lib/useResource";
@@ -189,6 +190,7 @@ function PublicationEditor({ projectId, post, suggestion, human, onSaved }: { pr
   useLeaveGuard(dirty || metadataDirty || readingDirty);
   const confirm = useConfirm();
   const toast = useToast();
+  const { navigate } = useNavigation();
   const locked = post?.status === "postado" || (post?.status === "pronto_para_postar" && !human) || post?.slot?.state === "agendado";
   const file = post?.file ?? suggestion?.file;
   const revision = post?.revision ?? 0;
@@ -219,7 +221,13 @@ function PublicationEditor({ projectId, post, suggestion, human, onSaved }: { pr
   }
   const field = <K extends keyof PublicationDraft>(key: K, value: PublicationDraft[K]) => setDraft({ ...draft, [key]: value });
   return <>
-    <Section title={post ? `Ep. ${post.draft.episode} · ${post.project_name}` : "Novo rascunho automático"} hint={post ? `${STATUS[post.status]} · revisão ${revision} · ${post.actor}${post.actor_kind === "agent" ? " (agente)" : ""}` : "Sugestão local; nenhum uso de IA paga."}>
+    <Section title={post ? `Ep. ${post.draft.episode} · ${post.project_name}` : "Novo rascunho automático"}
+      // T67: rascunho que não vai ao ar sai da fila; postado ou agendado no TikTok Studio fica (o servidor também recusa postado).
+      actions={post && human && post.status !== "postado" && post.slot?.state !== "agendado"
+        ? <ArchiveButton kind="publicacao" itemId={post.project_id} name={`Ep. ${post.draft.episode} · ${post.project_name}`}
+            onArchived={() => void navigate(paths.publication()).then(() => onSaved())} />
+        : undefined}
+      hint={post ? `${STATUS[post.status]} · revisão ${revision} · ${post.actor}${post.actor_kind === "agent" ? " (agente)" : ""}` : "Sugestão local; nenhum uso de IA paga."}>
       {error && <Callout tone="error" role="alert">{error}</Callout>}
       {!human && <Callout>Modo agente/leitura: apenas rascunhos editáveis. Só o revisor registra aprovações, postagem e números.</Callout>}
       {suggestion?.notes.map((note, i) => <p key={i} className="field__hint">{note}</p>)}

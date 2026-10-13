@@ -319,6 +319,20 @@ export interface VoiceTurn {
   } | { type: "ficha_gemini_criada"; sheet_id: string; name: string; turn_id: number } | null;
 }
 
+/** T67: tipos que a pessoa arquiva pela tela (o mesmo vocabulário do servidor). */
+export type ArchiveKind = "projeto" | "influencer" | "movimento" | "pedido_video" | "post" | "publicacao" | "ficha_gemini" | "voz";
+
+export interface ArchivedItem {
+  kind: ArchiveKind;
+  kind_label: string;
+  item_id: string;
+  project_id: string | null;
+  label: string;
+  state: "archived" | "restored";
+  archived_by: string;
+  archived_at: string;
+}
+
 export const api = {
   agentRoutes: () => request<AgentConfiguration>("GET", "/api/agents/routes"),
   saveAgentRoute: (task: string, chain: string[]) => request<AgentRoute>("PUT", `/api/agents/routes/${enc(task)}`, { chain }),
@@ -354,6 +368,10 @@ export const api = {
   decideTestArchive: (id: string, expected_revision: number, decision: "approved" | "rejected") =>
     request("POST", `/api/library/test-archive/${enc(id)}/decision`, { expected_revision, decision }),
   restoreTestArchive: (id: string) => request("POST", `/api/library/test-archive/${enc(id)}/restore`, {}),
+  /** T67: o que a pessoa arquivou (sai das listas e de Para aprovar; nada é apagado). */
+  archived: () => request<ArchivedItem[]>("GET", "/api/arquivados"),
+  archiveItem: (kind: ArchiveKind, itemId: string) => request<ArchivedItem>("POST", "/api/arquivados", { kind, item_id: itemId }),
+  restoreItem: (kind: ArchiveKind, itemId: string) => request<ArchivedItem>("POST", "/api/arquivados/restaurar", { kind, item_id: itemId }),
   voiceHistory: (place: ConversationPlace) => request<VoiceTurn[]>("GET", `/api/voice-conversation?${new URLSearchParams({
     page: place.page, area: place.area, route: place.route, ...(place.project_id ? { project_id: place.project_id } : {}),
   })}`),

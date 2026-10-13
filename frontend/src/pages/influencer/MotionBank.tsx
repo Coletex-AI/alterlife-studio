@@ -5,6 +5,7 @@ import { Clapperboard, Scissors, Upload } from "lucide-react";
 import { useId, useRef, useState, type FormEvent } from "react";
 import { api, errorMessage, urls } from "../../api/client";
 import type { MotionChecks, MotionKind, MotionRights, MotionView } from "../../api/types";
+import { ArchiveButton } from "../../components/ArchiveButton";
 import { useToast } from "../../components/feedback";
 import { Button, EmptyState, Section, cx } from "../../components/ui";
 import { ImagePreview } from "../../components/ImageViewer";
@@ -341,9 +342,12 @@ export function MotionBank({ projectId, motions, reload }: { projectId: string; 
                     </ul>
                   )}
                 </div>
-                <Button size="sm" variant="ghost" aria-expanded={open === m.id} onClick={() => setOpen(open === m.id ? null : m.id)}>
-                  {open === m.id ? "Fechar" : "Abrir e aparar"}
-                </Button>
+                <div className="influencer-motion__actions">
+                  <Button size="sm" variant="ghost" aria-expanded={open === m.id} onClick={() => setOpen(open === m.id ? null : m.id)}>
+                    {open === m.id ? "Fechar" : "Abrir e aparar"}
+                  </Button>
+                  <ArchiveButton kind="movimento" itemId={m.id} name={m.title} onArchived={() => void reload()} />
+                </div>
               </div>
               {open === m.id && <MotionEditor key={m.revision} motion={m} onSaved={() => void reload()} />}
             </li>

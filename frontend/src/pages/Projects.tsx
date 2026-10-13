@@ -5,6 +5,7 @@ import type { JobView, PackageView, ProjectSummary, PublicationView } from "../a
 import { JobProgress, isActive } from "../components/JobProgress";
 import { NavLink, parseHash, paths } from "../navigation";
 import { Button, Callout } from "../components/ui";
+import { ArchiveButton } from "../components/ArchiveButton";
 import { isAuthoredProject } from "../lib/nextStep";
 import { episodeProgress, groupProjects, hasFinalVideo, publicationByProject, seriesCover, type ProjectGroup } from "../lib/projectSeries";
 import { useResource } from "../lib/useResource";
@@ -14,6 +15,8 @@ interface Props {
   onOpen: (projectId: string) => void;
 }
 
+// Organização local (só deste navegador): ensaios e testes ficam recolhidos; "Mostrar nos Avulsos" devolve. Arquivar de
+// verdade (T67) é no servidor: sai da lista em todo navegador e aparece em Mais → Arquivados.
 const ARCHIVE_KEY = "alterlife.series.archive";
 
 function readArchive(): Record<string, boolean> {
@@ -46,8 +49,8 @@ export function Projects({ onOpen }: Props) {
   const selected = groups.series.find(group => group.name.toLocaleLowerCase("pt-BR") === seriesName?.toLocaleLowerCase("pt-BR"));
   const singles = [...groups.singles.filter(project => !archive[project.id]), ...groups.trials.filter(project => archive[project.id] === false)];
   const archived = [...groups.trials.filter(project => archive[project.id] !== false), ...groups.singles.filter(project => archive[project.id])];
-  function moveToArchive(id: string, archived: boolean) {
-    const next = { ...archive, [id]: archived };
+  function showInSingles(id: string) {
+    const next = { ...archive, [id]: false };
     setArchive(next);
     try { localStorage.setItem(ARCHIVE_KEY, JSON.stringify(next)); } catch { /* Escolha em memória nesta aba. */ }
   }
@@ -140,7 +143,7 @@ export function Projects({ onOpen }: Props) {
             <section className="project-group" aria-label={selected.name}>
               <p className="muted">{selected.projects.length} episódios · {publication.data ? `${selected.projects.filter(project => hasFinalVideo(posts.get(project.id))).length} com vídeo` : "vídeos não conferidos"}</p>
               <NewEpisode sourceProjectId={selected.projects.at(-1)?.id} />
-              <ProjectCards projects={selected.projects} runningByProject={runningByProject} posts={posts} />
+              <ProjectCards projects={selected.projects} runningByProject={runningByProject} posts={posts} onArchived={() => void projects.reload()} />
             </section>
           ) : (
             <Callout tone="warning" title="Esta série não está na lista atual.">
@@ -153,12 +156,12 @@ export function Projects({ onOpen }: Props) {
             {!groups.series.length && <p className="muted">Nenhuma série identificada. Seus projetos estão abaixo.</p>}
             <section className="project-group" aria-labelledby="singles-title">
               <h2 id="singles-title">Avulsos <span className="project-group__count">{singles.length}</span></h2>
-              {singles.length ? <ProjectCards projects={singles} runningByProject={runningByProject} posts={posts} onArchive={id => moveToArchive(id, true)} /> : <p className="muted">Nenhum projeto avulso.</p>}
+              {singles.length ? <ProjectCards projects={singles} runningByProject={runningByProject} posts={posts} onArchived={() => void projects.reload()} /> : <p className="muted">Nenhum projeto avulso.</p>}
             </section>
             <details className="project-group project-group--trials">
-              <summary>Arquivo <span className="project-group__count">{archived.length}</span></summary>
-              <p className="muted">Ensaios e testes antigos. Nada é apagado. Restaurar devolve o projeto aos Avulsos neste navegador.</p>
-              {archived.length ? <ProjectCards projects={archived} runningByProject={runningByProject} posts={posts} onRestore={id => moveToArchive(id, false)} /> : <p className="muted">Nenhum projeto no arquivo.</p>}
+              <summary>Ensaios e testes <span className="project-group__count">{archived.length}</span></summary>
+              <p className="muted">Recolhidos neste navegador. “Mostrar nos Avulsos” devolve aqui; “Arquivar” tira de todas as listas (Mais → Arquivados). Nada é apagado.</p>
+              {archived.length ? <ProjectCards projects={archived} runningByProject={runningByProject} posts={posts} onArchived={() => void projects.reload()} onShowInSingles={showInSingles} /> : <p className="muted">Nenhum ensaio recolhido.</p>}
             </details>
           </>}
         </div>
@@ -247,18 +250,18 @@ function SeriesCard({ group, posts, publicationKnown }: { group: ProjectGroup; p
   </li>;
 }
 
-function ProjectCards({ projects, runningByProject, posts, onArchive, onRestore }: {
+function ProjectCards({ projects, runningByProject, posts, onArchived, onShowInSingles }: {
   projects: ProjectSummary[]; runningByProject: Map<string, JobView>; posts: Map<string, PublicationView>;
-  onArchive?: (id: string) => void; onRestore?: (id: string) => void;
+  onArchived: () => void; onShowInSingles?: (id: string) => void;
 }) {
   return <ul className="episode-grid">{projects.map(project => (
-    <ProjectCard key={project.id} project={project} running={runningByProject.get(project.id)} post={posts.get(project.id)} onArchive={onArchive} onRestore={onRestore} />
+    <ProjectCard key={project.id} project={project} running={runningByProject.get(project.id)} post={posts.get(project.id)} onArchived={onArchived} onShowInSingles={onShowInSingles} />
   ))}</ul>;
 }
 
-function ProjectCard({ project, running, post, onArchive, onRestore }: {
+function ProjectCard({ project, running, post, onArchived, onShowInSingles }: {
   project: ProjectSummary; running?: JobView; post?: PublicationView;
-  onArchive?: (id: string) => void; onRestore?: (id: string) => void;
+  onArchived: () => void; onShowInSingles?: (id: string) => void;
 }) {
   const step = episodeProgress(project, post);
   const authored = isAuthoredProject(project);
@@ -271,7 +274,9 @@ function ProjectCard({ project, running, post, onArchive, onRestore }: {
     </NavLink>
     {running && <p className="project-card__running"><LoaderCircle aria-hidden="true" size={14} className="spin" /> Análise em andamento · {Math.round(running.progress * 100)}%</p>}
     <NavLink to={step.to} className="next-step"><ArrowRight aria-hidden="true" size={16} /><span><span className="next-step__label">Próximo passo: </span>{step.text}</span></NavLink>
-    {onArchive && <Button size="sm" variant="ghost" aria-label={`Arquivar ${project.name}`} onClick={() => onArchive(project.id)}>Arquivar</Button>}
-    {onRestore && <Button size="sm" variant="ghost" aria-label={`Restaurar ${project.name}`} onClick={() => onRestore(project.id)}>Restaurar</Button>}
+    <div className="episode-card__actions">
+      {onShowInSingles && <Button size="sm" variant="ghost" aria-label={`Mostrar ${project.name} nos Avulsos`} onClick={() => onShowInSingles(project.id)}>Mostrar nos Avulsos</Button>}
+      <ArchiveButton kind="projeto" itemId={project.id} name={project.name} onArchived={onArchived} />
+    </div>
   </li>;
 }

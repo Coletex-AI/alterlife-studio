@@ -8,7 +8,7 @@ import { Projects } from "../src/pages/Projects";
 import { parseHash, paths } from "../src/navigation";
 import { seriesCover } from "../src/lib/projectSeries";
 import { workspace } from "./fixtures";
-import { renderApp } from "./render";
+import { answerDialog, renderApp, toastText } from "./render";
 
 const P = workspace().project.id;
 const project = (n: number, name: string, extra: Partial<ProjectSummary> = {}): ProjectSummary => ({
@@ -114,12 +114,17 @@ describe("séries com capas", () => {
     expect(within(cards[4]!).getByRole("link", { name: /Escrever o roteiro/ })).toHaveAttribute("href", paths.script(projects[4]!.id));
   });
 
-  it("Influencer fica fora; pilotos comuns ficam avulsos; Arquivo restaura e rearquiva sem apagar, persistindo por navegador", async () => {
+  it("Influencer fica fora; ensaios ficam recolhidos neste navegador e voltam aos Avulsos; Arquivar vai ao servidor (T67)", async () => {
     const authored = project(1, "Piloto curto", { origin_kind: "autoral", has_media: false });
     const video = project(2, "Referência filmada", { origin_kind: "video" });
     const trial = project(3, "Ensaio técnico");
     const influencer = project(4, "Influencer — candidatos");
-    vi.spyOn(api, "listProjects").mockResolvedValue([authored, video, trial, influencer]);
+    const list = vi.spyOn(api, "listProjects").mockResolvedValue([authored, video, trial, influencer]);
+    const archive = vi.spyOn(api, "archiveItem").mockResolvedValue({
+      kind: "projeto", kind_label: "Projeto/episódio", item_id: trial.id, project_id: trial.id, label: trial.name,
+      state: "archived", archived_by: "Coletex", archived_at: "2026-10-13T12:00:00Z",
+    });
+    vi.spyOn(api, "pendingDecisions").mockRejectedValue(new Error("sem caixa no teste"));
     const rendered = renderApp(<Projects onOpen={vi.fn()} />);
     const singles = await screen.findByRole("region", { name: /^Avulsos/ });
     expect(screen.queryByRole("heading", { name: influencer.name })).not.toBeInTheDocument();
@@ -128,19 +133,23 @@ describe("séries com capas", () => {
     expect(within(authoredCard).getByRole("link", { name: /Abrir episódio/ })).toHaveAttribute("href", paths.script(authored.id));
     const videoCard = within(singles).getByRole("heading", { name: video.name }).closest("li")!;
     expect(within(videoCard).getByRole("link", { name: /Abrir estúdio/ })).toHaveAttribute("href", paths.project(video.id));
-    const summary = screen.getByText("Arquivo");
+    const summary = screen.getByText("Ensaios e testes");
     expect(summary.closest("details")).not.toHaveAttribute("open");
     await user.click(summary);
-    await user.click(screen.getByRole("button", { name: `Restaurar ${trial.name}` }));
+    await user.click(screen.getByRole("button", { name: `Mostrar ${trial.name} nos Avulsos` }));
     expect(within(singles).getByRole("heading", { name: trial.name })).toBeInTheDocument();
     rendered.unmount();
     renderApp(<Projects onOpen={vi.fn()} />);
     const reloadedSingles = await screen.findByRole("region", { name: /^Avulsos/ });
     expect(within(reloadedSingles).getByRole("heading", { name: trial.name })).toBeInTheDocument();
+    // Arquivar pergunta, grava no servidor e recarrega a lista (que já vem sem o projeto).
+    list.mockResolvedValue([authored, video, influencer]);
     await user.click(within(reloadedSingles).getByRole("button", { name: `Arquivar ${trial.name}` }));
-    expect(within(reloadedSingles).queryByRole("heading", { name: trial.name })).not.toBeInTheDocument();
-    await user.click(screen.getByText("Arquivo"));
-    expect(screen.getByRole("heading", { name: trial.name })).toBeInTheDocument();
+    expect(archive).not.toHaveBeenCalled();
+    await answerDialog(user, "Arquivar");
+    expect(archive).toHaveBeenCalledWith("projeto", trial.id);
+    await waitFor(() => expect(within(reloadedSingles).queryByRole("heading", { name: trial.name })).not.toBeInTheDocument());
+    expect(toastText()).toContain("Mais → Arquivados");
   });
 
   it("falha da Publicação preserva projetos e não afirma zero vídeos; recuperar reagrupa", async () => {
