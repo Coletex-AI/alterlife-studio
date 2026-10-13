@@ -96,7 +96,6 @@ function Executar([string]$Programa, [string[]]$Argumentos, [string]$Descricao) 
 
 # ------------------------------------------------------------------ 1. programas
 Etapa 'Programas necessários'
-Atualizar-Path
 Garantir 'Git' { [bool](Get-Command git -ErrorAction SilentlyContinue) } 'Git.Git' 'Instale pelo git-scm.com.'
 Garantir 'Python 3.13' { Python-Ok '3.13' } 'Python.Python.3.13' `
     'Instale o Python 3.13 pelo python.org (marque "Add python.exe to PATH" e o "py launcher").'
