@@ -1,5 +1,16 @@
 # STATUS — AlterLife Studio
 
+## INT28 — Decidir só em Para aprovar, aplicada e enviada — 13/10/2026
+
+- main `a1971fc` (ramo `claude/decisoes-para-aprovar`: `ad4c01d` + `a1971fc`), sem migração; tags `antes-int28` e
+  `archive/int28-aceita`; backup `antes-int28-studio-v63-…Z.sqlite3` (integrity ok, 21 projetos); nada em andamento antes.
+- Para aprovar recebe roteiro autoral e sinopse propostos, prompt pronto para aprovar, ficha dramática proposta, proposta
+  de voz (só a pessoa) e cena sem aprovação que já tem prompt; a "Revisão em conjunto desta cena" abre lá (?cena=).
+  Páginas trocam Aprovar/Recusar por "Decidir em Para aprovar" (link com ?origem=&pedido=&voltar=).
+- Fica no Estúdio: aprovação das cenas de vídeo só analisado, sem prompt (176 nos dados reais).
+- Testes: backend 1823 passed, 2 skipped, 1 xfailed; frontend 732/732. 8742 e 8799 religados; Para aprovar com as 3
+  cenas nas duas instâncias; 8742 serve o dist novo.
+
 ## INT27 — T67 (arquivar) + entrega completa, aplicada e enviada ao GitHub — 13/10/2026
 
 - main `d69bec8` = `ae51ac2` + T67 (`b980beb`) + entrega completa (`44ee0de`), merges `--no-ff`; tags `antes-int27`
