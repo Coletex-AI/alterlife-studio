@@ -68,18 +68,21 @@ function Garantir([string]$Nome, [scriptblock]$Teste, [string]$IdWinget, [string
 }
 
 function Python-Ok([string]$Versao) {
+    $ErrorActionPreference = 'Continue'  # sondagem: a falha (versão ausente) vem pelo stderr e é a resposta
     if (-not (Get-Command py -ErrorAction SilentlyContinue)) { return $false }
     & py "-$Versao" -c 'import sys' 2>$null | Out-Null
     return ($LASTEXITCODE -eq 0)
 }
 
 function Node-Ok {
+    $ErrorActionPreference = 'Continue'
     if (-not (Get-Command node -ErrorAction SilentlyContinue)) { return $false }
     $texto = (& node --version 2>$null) -replace '^v', ''
     try { return ([version]$texto -ge [version]'22.13') } catch { return $false }
 }
 
 function FFmpeg-Ok {
+    $ErrorActionPreference = 'Continue'
     if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) { return $false }
     if (-not (Get-Command ffprobe -ErrorAction SilentlyContinue)) { return $false }
     $codificadores = (& ffmpeg -hide_banner -encoders 2>$null) -join "`n"
@@ -90,6 +93,7 @@ function FFmpeg-Ok {
 }
 
 function Executar([string]$Programa, [string[]]$Argumentos, [string]$Descricao) {
+    $ErrorActionPreference = 'Continue'  # avisos no stderr (pip) não são falha; o código de saída decide
     & $Programa @Argumentos
     if ($LASTEXITCODE -ne 0) { Parar "Falhou: $Descricao (código $LASTEXITCODE). Leia as mensagens acima." }
 }
@@ -145,8 +149,10 @@ if (-not $SemVozLocal) {
     $motorPy = Join-Path $Dados 'motores\voz\venv\Scripts\python.exe'
     $pronto = $false
     if (Test-Path -LiteralPath $motorPy) {
+        $ErrorActionPreference = 'Continue'
         & $motorPy -c 'import torch, chatterbox, edge_tts' 2>$null
         $pronto = ($LASTEXITCODE -eq 0)
+        $ErrorActionPreference = 'Stop'
     }
     if ($pronto) {
         Write-Host '    Já instalado.'
@@ -156,6 +162,7 @@ if (-not $SemVozLocal) {
         $argumentos = @{ PastaDados = $Dados }
         if (-not $gpu) { $argumentos.SemGpu = $true }
         & (Join-Path $PSScriptRoot 'vozes\instalar-motor-voz.ps1') @argumentos
+        $ErrorActionPreference = 'Stop'
     }
 }
 
