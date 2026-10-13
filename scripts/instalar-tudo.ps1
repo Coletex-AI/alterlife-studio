@@ -10,9 +10,8 @@
      (requisitos-travados.txt, as mesmas da instalação de referência) e instala a própria ferramenta.
   3. Modelo Whisper "base" (~142 MB, Hugging Face, download anônimo) no cache do usuário: o estúdio só usa modelo
      que já está no computador.
-  3b. Galeria de referência (Fenaky, ~1,1 GB): baixada do Release "galeria-fenaky" do repositório privado, com o
-     login do GitHub que o Git já usa, conferida pelo SHA-256 e extraída em referencias\fenaky (fora do Git).
-     -ComInfluencersFenaky baixa também os 100 influencers do Fenaky em referencias\influencers-fenaky.
+  3b. Galeria de referência (Fenaky, ~1,1 GB) pelo scripts\baixar-referencias.ps1 (Release "galeria-fenaky").
+     -ComInfluencersFenaky baixa também os 100 influencers do Fenaky (ou: baixar-galeria-e-influencers.bat).
   4. Motor de voz local (Chatterbox + vozes do Edge) em <dados>\motores\voz; com placa NVIDIA, torch com CUDA.
      Os pesos do Chatterbox (~3,2 GB) baixam na primeira geração de voz.
   5. Estúdio: scripts\start.ps1 -SomentePreparar (dependências travadas do backend e a interface compilada).
@@ -103,43 +102,6 @@ function Executar([string]$Programa, [string[]]$Argumentos, [string]$Descricao) 
     if ($LASTEXITCODE -ne 0) { Parar "Falhou: $Descricao (código $LASTEXITCODE). Leia as mensagens acima." }
 }
 
-function Baixar-DoRelease([string]$Tag, [string]$Arquivo, [string]$Destino) {
-    # Login: o mesmo do Git (Git Credential Manager). O token só vai num arquivo de cabeçalho temporário, apagado no fim.
-    $ErrorActionPreference = 'Continue'
-    $origem = (& git -C $Raiz remote get-url origin 2>$null)
-    $repo = if ($origem -match 'github\.com[/:]([^/]+/[^/.]+)') { $Matches[1] } else { 'Coletex-AI/alterlife-studio' }
-    $credencial = ("protocol=https`nhost=github.com`n`n" | & git credential fill 2>$null)
-    $token = ($credencial | Where-Object { $_ -like 'password=*' } | Select-Object -First 1) -replace '^password=', ''
-    if (-not $token) { Parar "Sem login do GitHub no Git. Baixe $Arquivo em https://github.com/$repo/releases/tag/$Tag e extraia em $Destino." }
-    $cabecalho = [IO.Path]::GetTempFileName()
-    $zip = Join-Path ([IO.Path]::GetTempPath()) $Arquivo
-    try {
-        Set-Content -LiteralPath $cabecalho -Encoding ascii -Value "Authorization: Bearer $token"
-        $info = (& curl.exe -sSf -H "@$cabecalho" -H 'Accept: application/vnd.github+json' "https://api.github.com/repos/$repo/releases/tags/$Tag") -join "`n"
-        if ($LASTEXITCODE -ne 0) { Parar "Não consegui ler o Release $Tag de $repo (acesso ao repositório?)." }
-        $asset = ($info | ConvertFrom-Json).assets | Where-Object { $_.name -eq $Arquivo } | Select-Object -First 1
-        if (-not $asset) { Parar "O Release $Tag não tem o arquivo $Arquivo." }
-        Write-Host ("    Baixando $Arquivo ({0:N0} MB)..." -f ($asset.size / 1MB))
-        & curl.exe -fL --retry 3 -H "@$cabecalho" -H 'Accept: application/octet-stream' -o $zip $asset.url
-        if ($LASTEXITCODE -ne 0) { Parar "Falhou o download de $Arquivo (código $LASTEXITCODE)." }
-        $esperado = ''
-        if ($asset.PSObject.Properties['digest'] -and $asset.digest) { $esperado = ($asset.digest -replace '^sha256:', '').ToUpper() }
-        if ($esperado -and (Get-FileHash -Algorithm SHA256 -LiteralPath $zip).Hash -ne $esperado) {
-            Parar "$Arquivo chegou diferente do publicado (SHA-256). Rode o instalador de novo."
-        }
-        Write-Host "    Extraindo em $Destino..."
-        $parcial = "$Destino.parcial"
-        if (Test-Path -LiteralPath $parcial) { Remove-Item -LiteralPath $parcial -Recurse -Force }
-        Add-Type -AssemblyName System.IO.Compression.FileSystem
-        [IO.Compression.ZipFile]::ExtractToDirectory($zip, $parcial)
-        if (Test-Path -LiteralPath $Destino) { Remove-Item -LiteralPath $Destino -Recurse -Force }
-        Move-Item -LiteralPath $parcial -Destination $Destino
-    } finally {
-        Remove-Item -LiteralPath $cabecalho -Force -ErrorAction SilentlyContinue
-        Remove-Item -LiteralPath $zip -Force -ErrorAction SilentlyContinue
-    }
-}
-
 # ------------------------------------------------------------------ 1. programas
 Etapa 'Programas necessários'
 Garantir 'Git' { [bool](Get-Command git -ErrorAction SilentlyContinue) } 'Git.Git' 'Instale pelo git-scm.com.'
@@ -187,22 +149,10 @@ if (-not $SemModelo) {
 # ------------------------------------------------------------------ 3b. galeria de referência
 if (-not $SemGaleria) {
     Etapa 'Galeria de referência (Fenaky)'
-    $aoLado = Join-Path (Split-Path -Parent $Raiz) 'producao\referencias-fenaky'
-    $galeria = Join-Path $Raiz 'referencias\fenaky'
-    if (Test-Path -LiteralPath (Join-Path $aoLado 'recipes.json')) {
-        Write-Host "    Já existe ao lado do repositório: $aoLado"
-    } elseif (Test-Path -LiteralPath (Join-Path $galeria 'recipes.json')) {
-        Write-Host '    Já baixada.'
-    } else {
-        New-Item -ItemType Directory -Force -Path (Split-Path -Parent $galeria) | Out-Null
-        Baixar-DoRelease 'galeria-fenaky' 'galeria-fenaky.zip' $galeria
-        Write-Host '    Pronta. No estúdio: Influencers > galeria de vídeos de movimento > "Importar conjunto Fenaky".'
-    }
-    if ($ComInfluencersFenaky) {
-        $influencers = Join-Path $Raiz 'referencias\influencers-fenaky'
-        if (Test-Path -LiteralPath (Join-Path $influencers 'free-influencers.json')) { Write-Host '    Influencers do Fenaky: já baixados.' }
-        else { Baixar-DoRelease 'galeria-fenaky' 'influencers-fenaky.zip' $influencers }
-    }
+    $argumentos = @{}
+    if ($ComInfluencersFenaky) { $argumentos.ComInfluencers = $true }
+    & (Join-Path $PSScriptRoot 'baixar-referencias.ps1') @argumentos
+    $ErrorActionPreference = 'Stop'
 }
 
 # ------------------------------------------------------------------ 4. motor de voz

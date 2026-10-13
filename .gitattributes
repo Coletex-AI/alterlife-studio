@@ -17,3 +17,4 @@ extensao/original/** -text
 
 # Instalador completo (dois cliques): CRLF também no download avulso.
 instalar-tudo.bat -text
+baixar-galeria-e-influencers.bat -text
