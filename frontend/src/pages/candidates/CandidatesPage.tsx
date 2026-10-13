@@ -3,6 +3,7 @@
 // Flow). Recusar e pedir variação são só da pessoa; o remetente pode retirar seu próprio envio pendente.
 // UX-S5: abas Para decidir · Em andamento · Histórico; cartões compactos (capa + vistas pequenas), 12 por página;
 // “Conferir” abre as vistas grandes e as decisões. Importação e detalhes de origem ficam recolhidos.
+import { ProjectPicker } from "../../components/ProjectPicker";
 import { Check, ChevronDown, ChevronLeft, ChevronRight, FileJson, GitCompare, ImagePlus, RefreshCw, Search, Sparkles, TriangleAlert, Upload, Wand2, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent } from "react";
 import { api, errorMessage } from "../../api/client";
@@ -572,12 +573,7 @@ function CandidateDetail({
           )}
           {panel === "aprovar" && (
             <form className="cand-panel" onSubmit={(e) => { e.preventDefault(); if (chosen) void decide(onApprove(chosen)); }}>
-              <label>
-                Biblioteca de qual projeto?
-                <select value={chosen} onChange={(e) => setProjectId(e.target.value)} required>
-                  {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-                </select>
-              </label>
+              <ProjectPicker label="Biblioteca de qual projeto?" value={chosen} projects={projects} onChange={setProjectId} suggestedName={c.name} />
               <p className="cand-muted">Vira {c.kind_label.toLowerCase()} aprovado com {c.views.length} imagens aprovadas. Proveniência e licença ficam nas notas do item.</p>
               <div className="cand-panel__actions">
                 <Button size="sm" variant="ghost" onClick={() => setPanel(null)}>Cancelar</Button>

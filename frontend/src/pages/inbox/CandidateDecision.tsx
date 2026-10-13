@@ -1,3 +1,4 @@
+import { ProjectPicker } from "../../components/ProjectPicker";
 import { useEffect, useRef, useState } from "react";
 import type { PendingItem } from "../../api/caixa";
 import { api, errorMessage } from "../../api/client";
@@ -71,7 +72,7 @@ function CandidateReview({ item, busy, reload }: { item: PendingItem; busy: bool
     <p>{candidate.identity_spec}</p><p>{candidate.style_spec}</p>
     <p>{candidate.provenance_line} · Licença: {candidate.license}</p>
     <div ref={gallery} className="inbox-grid inbox-grid--views">{images.map(image => <ImagePreview key={image.src} {...image} images={images} className="inbox-thumb" width={240} height={240} />)}</div>
-    <label className="field">Biblioteca de destino para {candidate.name}<select value={project} disabled={busy || saving} onChange={event => setProject(event.target.value)}><option value="">Escolha o projeto</option>{projects.data?.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
+    <ProjectPicker label={`Biblioteca de destino para ${candidate.name}`} value={project} projects={projects.data ?? []} onChange={setProject} disabled={busy || saving} suggestedName={candidate.name} placeholder="Escolha o projeto" />
     {!!projects.error && <p role="alert">{errorMessage(projects.error)}</p>}
     <label><input type="checkbox" checked={checked && allSeen} disabled={busy || saving || !allSeen} onChange={event => setChecked(event.target.checked)} /> Conferi a ficha e as {images.length} vistas de {candidate.name}</label>
     {failure && <p role="alert" className="inbox-failure">{failure}</p>}

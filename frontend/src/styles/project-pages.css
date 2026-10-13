@@ -2203,3 +2203,6 @@
 .timing-stage details { font-size: 12px; }
 .timing-stage summary { cursor: pointer; color: var(--muted); }
 .timing-stage code { overflow-wrap: anywhere; }
+.project-picker__new { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; margin-top: 8px; }
+.project-picker__new .field { flex: 1 1 200px; }
+.project-picker__new small { flex-basis: 100%; color: var(--text-muted); }
