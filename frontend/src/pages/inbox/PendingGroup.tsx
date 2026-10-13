@@ -18,7 +18,7 @@ const KIND_ICONS: Record<PendingKind, LucideIcon> = {
 
 /** Decisões cujo conteúdo inteiro mora em outra página (roteiro, sinopse, prompt, ficha, voz): a linha resume e o link
  * abre o texto completo para ler antes de decidir aqui. */
-const OPEN_TO_READ = new Set<string>(["roteiro_autoral", "sinopse", "prompt", "ficha_dramatica", "voz_personagem"]);
+const OPEN_TO_READ = new Set<string>(["roteiro_autoral", "sinopse", "cena", "prompt", "ficha_dramatica", "voz_personagem"]);
 
 function fingerprint(item: PendingItem): string { return JSON.stringify(item); }
 

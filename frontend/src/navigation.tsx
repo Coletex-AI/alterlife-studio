@@ -14,7 +14,7 @@ export const INFLUENCER_TABS = ["geral", "videos", "ficha", "posts", "mais"] as 
 export type InfluencerTab = (typeof INFLUENCER_TABS)[number];
 export type CandidatesTab = "decidir" | "andamento" | "historico";
 /** Origem de uma decisão aberta de outra página (?origem=): o id sozinho pode coincidir com o de outra origem. */
-export const DECISION_SOURCES = ["trocar_pessoa", "roteiro", "prompt", "ficha_dramatica", "voz", "personagens_novos", "biblioteca"] as const;
+export const DECISION_SOURCES = ["trocar_pessoa", "roteiro", "cena", "prompt", "ficha_dramatica", "voz", "personagens_novos", "biblioteca"] as const;
 export type DecisionSource = (typeof DECISION_SOURCES)[number];
 const CANDIDATE_TABS: CandidatesTab[] = ["decidir", "andamento", "historico"];
 
@@ -26,7 +26,9 @@ export type Route =
   | { page: "flow" }
   | { page: "publication"; projectId?: string }
   /** Para aprovar; com `entityId`, só as pendências daquele item da Biblioteca (ex.: as imagens do Jonny). */
-  | { page: "inbox"; entityId?: string; requestId?: string; requestSource?: DecisionSource; returnTo?: string }
+  | { page: "inbox"; entityId?: string; requestId?: string; requestSource?: DecisionSource; returnTo?: string;
+      /** Revisão em conjunto de uma cena (?cena=&projeto=): o painel dos Prompts, agora em Para aprovar. */
+      sceneBlockId?: string; sceneProjectId?: string }
   /** Personagens novos (G01): candidatos do Colab e do Gemini para aprovar; `?aba=` e `?candidato=` abrem a aba e o item. */
   | { page: "candidates"; tab?: CandidatesTab; candidateId?: string }
   | { page: "library" | "episode" | "voices" }
@@ -192,6 +194,13 @@ export function parseHash(hash: string): Route {
       const requestSource = DECISION_SOURCES.find(s => s === source);
       return { page: "inbox", requestId, ...(requestSource ? { requestSource } : {}), ...(allowed ? { returnTo: origin } : {}) };
     }
+    const sceneBlockId = uuid(params.get("cena"));
+    const sceneProjectId = uuid(params.get("projeto"));
+    if (sceneBlockId && sceneProjectId) {
+      const origin = params.get("voltar") ?? "";
+      const back = new RegExp(`^#/projeto/${sceneProjectId}(?:/[\\w/-]*)?$`).test(origin);
+      return { page: "inbox", sceneBlockId, sceneProjectId, ...(back ? { returnTo: origin } : {}) };
+    }
     const entityId = uuid(params.get("item"));
     return entityId ? { page: "inbox", entityId } : { page: "inbox" };
   }
@@ -240,6 +249,9 @@ export const paths = {
   inboxItem: (entityId: string) => `#/para-aprovar?item=${entityId}`,
   /** Uma decisão de troca específica; títulos e personagens podem se repetir. */
   inboxRequest: (requestId: string, returnTo = "#/influencers") => `#/para-aprovar?${new URLSearchParams({ pedido: requestId, voltar: returnTo })}`,
+  /** Revisão em conjunto de uma cena, em Para aprovar (aprovação da cena, fichas, imagens e prompt numa decisão). */
+  inboxScene: (projectId: string, blockId: string, returnTo: string) =>
+    `#/para-aprovar?${new URLSearchParams({ cena: blockId, projeto: projectId, voltar: returnTo })}`,
   /** Uma decisão exata de outra origem (roteiro, prompt, ficha dramática, voz, candidato, Biblioteca), com volta. */
   inboxDecision: (source: DecisionSource, id: string, returnTo: string) =>
     `#/para-aprovar?${new URLSearchParams({ origem: source, pedido: id, voltar: returnTo })}`,

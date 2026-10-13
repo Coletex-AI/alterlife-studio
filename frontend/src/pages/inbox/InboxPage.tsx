@@ -8,6 +8,7 @@ import { announcePendingCounts } from "../../lib/pendingCount";
 import { forgetInbox, leaveInbox, returnView } from "../../lib/returnToInbox";
 import { useResource } from "../../lib/useResource";
 import { NavLink, paths, type DecisionSource } from "../../navigation";
+import { ReviewSetPanel } from "../prompts/ReviewSetPanel";
 import { AutonomyPanel } from "./AutonomyPanel";
 import { VideoReviewPanel } from "../production/VideoReviewPanel";
 import { EMPTY_VIEW, filterItems, groupPending, GROUPS_PER_PAGE, KINDS, kindOf, NO_PROJECT, type InboxView, type PendingKind } from "./grouping";
@@ -33,6 +34,7 @@ const REJECT_BODY: Partial<Record<NonNullable<PendingItem["action"]>["kind"], (r
   prompt: r => `A revisão ${r} do prompt fica recusada e não vai para o pacote do Flow. Corrija nos Prompts e aprove de novo.`,
   ficha_dramatica: r => `A revisão ${r} da ficha dramática fica recusada. A aprovada anterior, se houver, continua valendo.`,
   voz_personagem: () => "A voz proposta não é ligada ao personagem; a voz atual continua.",
+  cena: r => `A revisão ${r} da cena fica rejeitada; o prompt dela continua esperando. Ajuste a cena no Estúdio.`,
 };
 
 /** A tela que já existe para a decisão (itens sem ação na linha, ou para completar o que falta). */
@@ -51,6 +53,7 @@ function target(item: PendingItem): string {
     case "prompts": return paths.prompts(id, item.block_id);
     case "item_biblioteca": return item.entity_id ? paths.libraryItem(id, item.entity_id) : paths.library(id);
     case "vozes": return paths.voices;
+    case "estudio": return paths.project(id, item.block_id);
   }
 }
 
@@ -60,7 +63,9 @@ function hourMinute(iso: string): string {
 }
 
 /** `entityId`: só as pendências de um item da Biblioteca (link “2 imagens esperando você” do cartão do item). */
-export function InboxPage({ entityId, requestId, requestSource, returnTo }: { entityId?: string; requestId?: string; requestSource?: DecisionSource; returnTo?: string } = {}) {
+export function InboxPage({ entityId, requestId, requestSource, returnTo, sceneBlockId, sceneProjectId }: {
+  entityId?: string; requestId?: string; requestSource?: DecisionSource; returnTo?: string; sceneBlockId?: string; sceneProjectId?: string;
+} = {}) {
   const resource = useResource(api.pendingDecisions, "pending-decisions");
   const notify = useToast();
   const confirm = useConfirm();
@@ -77,6 +82,7 @@ export function InboxPage({ entityId, requestId, requestSource, returnTo }: { en
     // coincidir com o de outra origem. Roteiro e sinopse do mesmo projeto aparecem juntos.
     ? (data?.items.filter(item => item.source === (requestSource ?? "trocar_pessoa")
         && (item.key.split(":")[1] === requestId || item.action?.subject_id === requestId)) ?? [])
+    : sceneBlockId ? (data?.items.filter((item) => item.block_id === sceneBlockId) ?? [])
     : entityId ? (data?.items.filter((item) => item.entity_id === entityId) ?? []) : (data?.items ?? []);
   const itemProject = scoped.find((item) => item.project_id)?.project_id;
   const titles = new Map(data?.items.map((item) => [item.key, item.title]));
@@ -138,7 +144,7 @@ export function InboxPage({ entityId, requestId, requestSource, returnTo }: { en
     const body = { expected_revision: action.revision, decision };
     if (action.kind === "arquivo_teste") {
       await api.decideTestArchive(action.subject_id, action.revision, decision);
-    } else if ((action.kind === "biblioteca" || action.kind === "prompt") && action.subject_type) {
+    } else if ((action.kind === "biblioteca" || action.kind === "prompt" || action.kind === "cena") && action.subject_type) {
       await api.decide({ subject_type: action.subject_type, subject_id: action.subject_id, subject_revision: action.revision, decision });
     } else if (action.kind === "roteiro_autoral") {
       await api.decideAuthoredScript(action.subject_id, body);
@@ -238,6 +244,17 @@ export function InboxPage({ entityId, requestId, requestSource, returnTo }: { en
         <NavLink to={paths.inbox} className="btn btn--secondary btn--sm">Mostrar tudo o que espera decisão</NavLink>{" "}
         <NavLink to={returnTo ?? paths.influencers} className="btn btn--ghost btn--sm">Voltar à origem</NavLink>
       </Callout>}
+      {sceneBlockId && sceneProjectId && (
+        <section className="inbox-scene" aria-label="Revisão em conjunto desta cena" data-testid="inbox-scene">
+          <p>
+            <NavLink to={paths.inbox} className="btn btn--secondary btn--sm">Mostrar tudo o que espera decisão</NavLink>{" "}
+            <NavLink to={returnTo ?? paths.prompts(sceneProjectId, sceneBlockId)} className="btn btn--ghost btn--sm">Voltar à origem</NavLink>
+          </p>
+          {/* O mesmo painel que estava nos Prompts: cena, fichas, aparências, imagens e prompt numa decisão, com a nota
+              de uso provisório quando há imagem gerada (Coletex, 12/10: decidir só em Para aprovar). */}
+          <ReviewSetPanel projectId={sceneProjectId} blockId={sceneBlockId} version={String(data.total)} onChanged={() => resource.reload()} />
+        </section>
+      )}
       {entityId && (
         <Callout title={`Só as pendências de um item da Biblioteca (${scoped.length})`} role="status">
           <p data-testid="inbox-item-filter">

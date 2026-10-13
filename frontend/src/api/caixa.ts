@@ -1,14 +1,14 @@
 // Para aprovar (T38/T42/U08): itens da Biblioteca e fichas são decididos pelas rotas individuais existentes.
 // Referências se agrupam por entity_id e tipo; candidatos são conferidos integralmente antes da decisão humana.
-export type PendingSource = "biblioteca" | "influencer" | "personagens_novos" | "esteira" | "publicacao" | "agenda" | "trocar_pessoa" | "fila_flow" | "laboratorio" | "arquivo_teste" | "roteiro" | "prompt" | "ficha_dramatica" | "voz";
+export type PendingSource = "biblioteca" | "influencer" | "personagens_novos" | "esteira" | "publicacao" | "agenda" | "trocar_pessoa" | "fila_flow" | "laboratorio" | "arquivo_teste" | "roteiro" | "cena" | "prompt" | "ficha_dramatica" | "voz";
 export type PendingDecider = "pessoa" | "revisor" | "pessoa_ou_agente";
 export type PendingOpen = "esteira" | "publicacao" | "influencer" | "fila" | "laboratorio" | "biblioteca" | "personagens"
-  | "roteiro" | "prompts" | "item_biblioteca" | "vozes";
+  | "roteiro" | "prompts" | "item_biblioteca" | "vozes" | "estudio";
 
 /** Decisão na linha: `biblioteca` = POST /api/approvals; `ficha_influencer` = POST …/influencer/decision. */
 export interface PendingAction {
-  kind: "biblioteca" | "ficha_influencer" | "arquivo_teste" | "roteiro_autoral" | "sinopse" | "prompt" | "ficha_dramatica" | "voz_personagem";
-  subject_type: "library_entity" | "library_variant" | "library_reference" | "prompt" | null;
+  kind: "biblioteca" | "ficha_influencer" | "arquivo_teste" | "roteiro_autoral" | "sinopse" | "prompt" | "ficha_dramatica" | "voz_personagem" | "cena";
+  subject_type: "library_entity" | "library_variant" | "library_reference" | "prompt" | "storyboard_block" | null;
   subject_id: string;
   revision: number;
 }

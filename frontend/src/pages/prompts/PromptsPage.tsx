@@ -28,7 +28,6 @@ import { NavLink, paths, useLeaveGuard, useNavigation } from "../../navigation";
 import { sceneThumb } from "../library/model";
 import { AcceptedNote, editTarget, NextStepCard, nextSteps, ProposalCard, SceneSummary } from "./guide";
 import { DoubtsPanel, DurationPanel, OriginNotice, SupersededHistory } from "./ReadingChecks";
-import { ReviewSetPanel } from "./ReviewSetPanel";
 import {
   buildPatch,
   CastEditor,
@@ -411,7 +410,13 @@ function ScenePanel({ entry, block, workspace, entities, proposals, superseded, 
 
       {prompt && <AcceptedNote prompt={prompt} />}
 
-      <ReviewSetPanel projectId={projectId} blockId={block.id} version={`${prompt?.revision ?? 0}:${prompt?.review.state ?? ""}:${prompt?.pending_proposals ?? 0}:${entry.cast.map((c) => `${c.entity_revision}${c.entity_state}${c.variant_state ?? ""}`).join(",")}:${block.revision}:${block.review.state}:${(prompt?.reading_doubts ?? []).map((d) => d.decision?.decision ?? "-").join("")}:${(prompt?.technical_markers ?? []).length}`} onChanged={onChanged} />
+      {/* Revisão em conjunto desta cena: decidida em Para aprovar (Coletex, 12/10). */}
+      <p className="small" data-testid="review-set-link">
+        <NavLink to={paths.inboxScene(projectId, block.id, paths.prompts(projectId, block.id))}>
+          Revisar e aprovar esta cena em conjunto em Para aprovar
+        </NavLink>{" "}
+        <span className="muted">(cena, fichas, imagens e prompt numa decisão)</span>
+      </p>
 
       <SceneSummary
         projectId={projectId}

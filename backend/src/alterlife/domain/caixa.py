@@ -8,13 +8,13 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-Source = Literal["biblioteca", "influencer", "personagens_novos", "esteira", "publicacao", "agenda", "trocar_pessoa", "fila_flow", "laboratorio", "arquivo_teste", "roteiro", "prompt", "ficha_dramatica", "voz"]
+Source = Literal["biblioteca", "influencer", "personagens_novos", "esteira", "publicacao", "agenda", "trocar_pessoa", "fila_flow", "laboratorio", "arquivo_teste", "roteiro", "cena", "prompt", "ficha_dramatica", "voz"]
 # pessoa = Coletex (decisão humana exigida pelo Estúdio); revisor = Claude ou Coletex (instância de revisor/agente pela
 # REST, sem MCP); pessoa_ou_agente = só o envio do simulado grátis do “Trocar a pessoa”.
 Decider = Literal["pessoa", "revisor", "pessoa_ou_agente"]
 # Tela que já existe para a decisão; a interface monta o endereço (o servidor não conhece as rotas da tela).
 OpenTarget = Literal["esteira", "publicacao", "influencer", "fila", "laboratorio", "biblioteca", "personagens", "roteiro",
-                     "prompts", "item_biblioteca", "vozes"]  # fmt: skip
+                     "prompts", "item_biblioteca", "vozes", "estudio"]  # fmt: skip
 
 DECIDER_LABELS: dict[str, str] = {
     "pessoa": "Pessoa (Coletex)",
@@ -32,12 +32,14 @@ class PendingAction(Strict):
 
     kind: Literal[
         "biblioteca", "ficha_influencer", "arquivo_teste", "roteiro_autoral", "sinopse", "prompt", "ficha_dramatica",
-        "voz_personagem",
+        "voz_personagem", "cena",
     ] = Field(
         description="Decisão de Biblioteca, ficha de influencer, arquivamento, roteiro autoral, sinopse, prompt de cena, "
         "ficha dramática ou proposta de voz (12/10: decidir só em Para aprovar)."
     )  # fmt: skip
-    subject_type: Literal["library_entity", "library_variant", "library_reference", "prompt"] | None = None
+    subject_type: (
+        Literal["library_entity", "library_variant", "library_reference", "prompt", "storyboard_block"] | None
+    ) = None
     subject_id: str = Field(
         description="Item da Biblioteca, personagem (fichas), projeto (roteiro/sinopse), prompt ou proposta de voz."
     )

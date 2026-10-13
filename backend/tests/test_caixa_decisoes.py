@@ -113,3 +113,34 @@ def test_proposta_de_voz_e_so_da_pessoa_e_sai_ao_decidir(db, store, settings):
     )
     assert done.status_code == 200, done.text
     assert _items(db, store, settings, "voz") == []
+
+
+def test_cena_com_prompt_esperando_entra_e_sai_ao_aprovar(db, store, settings, piloto):  # noqa: F811
+    from alterlife.storyboard.queries import active_blocks
+
+    prompt = _criar(db, store, piloto, 2)
+    client = TestClient(create_app(settings), base_url=BASE)
+    with db.read() as conn:
+        block = next(b for b in active_blocks(conn, piloto) if b["id"] == prompt.block_id)
+        unprompted = [b["id"] for b in active_blocks(conn, piloto) if b["id"] != prompt.block_id]
+    assert prompt.block_id not in {
+        i.block_id for i in _items(db, store, settings, "cena")
+    }  # aprovada: nada a decidir
+    revoke = {
+        "subject_type": "storyboard_block",
+        "subject_id": block["id"],
+        "subject_revision": block["revision"],
+    }
+    assert client.post("/api/approvals", json={**revoke, "decision": "revoked"}).status_code == 200
+    [item] = [i for i in _items(db, store, settings, "cena") if i.block_id == prompt.block_id]
+    assert (
+        item.action.subject_type == "storyboard_block"
+        and item.open == "estudio"
+        and item.decider == "revisor"
+    )
+    assert item.title.startswith("Cena 02 · ")
+    assert not {i.block_id for i in _items(db, store, settings, "cena")} & set(
+        unprompted
+    )  # sem prompt não entra
+    assert client.post("/api/approvals", json={**revoke, "decision": "approved"}).status_code == 200
+    assert prompt.block_id not in {i.block_id for i in _items(db, store, settings, "cena")}

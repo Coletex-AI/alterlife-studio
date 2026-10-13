@@ -46,9 +46,10 @@ OPEN_LABELS = {
     "prompts": "Prompts",
     "item_biblioteca": "Item da Biblioteca",
     "vozes": "Vozes",
+    "estudio": "Estúdio",
 }
 SOURCE_ORDER = ("biblioteca", "influencer", "personagens_novos", "esteira", "publicacao", "agenda", "trocar_pessoa", "fila_flow", "laboratorio", "arquivo_teste", "roteiro",
-                "prompt", "ficha_dramatica", "voz")  # fmt: skip
+                "cena", "prompt", "ficha_dramatica", "voz")  # fmt: skip
 # Fonte da ficha → (tipo de decisão na Biblioteca, palavra do título).
 SOURCE_SUBJECTS = {
     "identidade": ("library_entity", "Cadastro"),

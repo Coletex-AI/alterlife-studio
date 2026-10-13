@@ -6,7 +6,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
 import type { PendingDecisions, PendingItem } from "../src/api/caixa";
 import { api } from "../src/api/client";
-import { paths } from "../src/navigation";
+import { parseHash, paths } from "../src/navigation";
 import { InboxPage } from "../src/pages/inbox/InboxPage";
 import { answerDialog, renderApp } from "./render";
 
@@ -106,4 +106,29 @@ it("o link de uma decisão exata abre só ela, pela origem: o mesmo id de outra 
   renderApp(<InboxPage requestId={P} requestSource="roteiro" returnTo={paths.script(P)} />);
   await waitFor(() => expect(screen.getAllByTestId("inbox-group")).toHaveLength(1));
   expect(screen.getByTestId("inbox-group")).toHaveAttribute("aria-label", roteiro.title);
+});
+
+it("cena com prompt esperando decide na linha; ?cena= abre a revisão em conjunto dela em Para aprovar", async () => {
+  const B = "66666666-6666-4666-8666-666666666666";
+  const cena = item({ ...revisor, key: `cena:${B}`, source: "cena", open: "estudio", open_label: "Abrir a cena no Estúdio",
+    title: "Cena 03 · O casal encontra as bebês", block_id: B, action: { kind: "cena", subject_type: "storyboard_block", subject_id: B, revision: 2 } });
+  const doPrompt = { ...prompt, block_id: B };
+  const outra = item({ key: "esteira:x", source: "esteira", open: "esteira", title: "Outra decisão do projeto" });
+  vi.spyOn(api, "pendingDecisions").mockResolvedValue(caixa([cena, doPrompt, outra]));
+  const set = vi.spyOn(api, "reviewSet").mockResolvedValue({ project_id: P, block_ids: [B], excluded: [], needs_note: false,
+    items: [{ subject_type: "storyboard_block", subject_id: B, revision: 2, label: "Cena 03", state: "draft", blocks: [3], provisional: false }] });
+  const decide = vi.spyOn(api, "decide").mockResolvedValue({} as never);
+
+  expect(parseHash(paths.inboxScene(P, B, paths.prompts(P, B)))).toEqual({ page: "inbox", sceneBlockId: B, sceneProjectId: P, returnTo: paths.prompts(P, B) });
+  renderApp(<InboxPage sceneBlockId={B} sceneProjectId={P} returnTo={paths.prompts(P, B)} />);
+  expect(await screen.findByTestId("review-set")).toBeInTheDocument();
+  expect(set).toHaveBeenCalledWith(P, [B]);
+  expect(screen.getByRole("link", { name: "Voltar à origem" })).toHaveAttribute("href", paths.prompts(P, B));
+  await screen.findAllByTestId("inbox-group");
+  expect(screen.queryByText("Outra decisão do projeto")).not.toBeInTheDocument(); // só o que é desta cena
+  const user = userEvent.setup();
+  for (const toggle of screen.queryAllByRole("button", { expanded: false })) await user.click(toggle);
+  expect(within(card(cena.title)).getByRole("link", { name: "Abrir a cena no Estúdio" })).toHaveAttribute("href", paths.project(P, B));
+  await user.click(within(card(cena.title)).getByRole("button", { name: `Aprovar ${cena.title}` }));
+  await waitFor(() => expect(decide).toHaveBeenCalledWith({ subject_type: "storyboard_block", subject_id: B, subject_revision: 2, decision: "approved" }));
 });

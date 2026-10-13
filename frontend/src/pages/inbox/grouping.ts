@@ -26,7 +26,7 @@ const NOUNS: Record<PendingKind, [string, string]> = {
 /** Tipo pela origem e pela ação registradas, nunca pelo título. */
 export function kindOf(item: PendingItem): PendingKind {
   if (item.source === "personagens_novos") return "personagens";
-  if (item.source === "roteiro" || item.source === "prompt") return "roteiros";
+  if (item.source === "roteiro" || item.source === "cena" || item.source === "prompt") return "roteiros";
   if (item.source === "ficha_dramatica" || item.source === "voz") return "fichas";
   if (item.action?.subject_type === "library_reference") return "referencias";
   if (item.action?.kind === "ficha_influencer" || item.action?.subject_type === "library_entity"

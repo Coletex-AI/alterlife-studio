@@ -16,7 +16,7 @@ from ..domain.revisions import derive_item_review
 from ..library import dramatic_profiles
 from ..narrative import story_synopsis
 from ..prompts import service as prompts
-from ..storyboard.queries import decisions_by_subject
+from ..storyboard.queries import active_blocks, decisions_by_subject
 
 if TYPE_CHECKING:
     from .service import _Box
@@ -99,6 +99,31 @@ def _vozes(box: _Box, conn: sqlite3.Connection) -> None:
                 action=PendingAction(kind="voz_personagem", subject_id=row["id"], revision=1))  # fmt: skip
 
 
+def _cenas(box: _Box, conn: sqlite3.Connection) -> None:
+    """Cena (bloco) ainda sem aprovação que já tem prompt: aprovar a cena é o que deixa o prompt seguir. Cenas de vídeo
+    só analisado, sem prompt, continuam na revisão da análise (Estúdio) e não enchem a caixa."""
+    decisions: dict[str, dict] = {}
+    positions: dict[str, dict[str, int]] = {}
+    for block in conn.execute(
+        "SELECT b.* FROM storyboard_blocks b JOIN prompts p ON p.block_id = b.id WHERE b.deleted = 0 "
+        "ORDER BY b.project_id, b.source_start_us, b.source_end_us"
+    ).fetchall():
+        pid = block["project_id"]
+        if pid not in decisions:
+            decisions[pid] = decisions_by_subject(conn, pid)
+            positions[pid] = {r["id"]: i for i, r in enumerate(active_blocks(conn, pid), start=1)}
+        review = derive_item_review(block["revision"], ReviewState(block["base_state"]),
+                                    decisions[pid].get((SubjectType.STORYBOARD_BLOCK.value, block["id"]), []))  # fmt: skip
+        if review.state == ReviewState.APPROVED:
+            continue
+        position = positions[pid].get(block["id"], 0)
+        box.add("cena", block["id"], f"Cena {position:02d} · {block['title']}", "revisor", "estudio", pid,
+                open_label="Abrir a cena no Estúdio", since=block["updated_at"], block_id=block["id"],
+                detail=f"Revisão {block['revision']}. O prompt desta cena só pode ser aprovado com a cena aprovada.",
+                action=PendingAction(kind="cena", subject_type="storyboard_block", subject_id=block["id"],
+                                     revision=block["revision"]))  # fmt: skip
+
+
 def _prompts(box: _Box, conn: sqlite3.Connection) -> None:
     """Só o prompt pronto para aprovar (sem nada a completar) e ainda sem decisão na revisão atual. Prompt com
     pendência é trabalho na página de Prompts, não decisão. As decisões vêm numa consulta por projeto; o cálculo
@@ -135,6 +160,7 @@ def _prompts(box: _Box, conn: sqlite3.Connection) -> None:
 def decisoes(box: _Box, conn: sqlite3.Connection) -> None:
     _roteiro(box, conn)
     _sinopse(box, conn)
+    _cenas(box, conn)
     _prompts(box, conn)
     _fichas_dramaticas(box, conn)
     _vozes(box, conn)

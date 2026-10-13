@@ -312,7 +312,7 @@ function Shell() {
         ) : route.page === "publication" ? (
           <PublicationPage key={route.projectId ?? "queue"} projectId={route.projectId} />
         ) : route.page === "inbox" ? (
-          <InboxPage key={`${route.requestSource ?? ""}:${route.requestId ?? route.entityId ?? "all"}`} entityId={route.entityId} requestId={route.requestId} requestSource={route.requestSource} returnTo={route.returnTo} />
+          <InboxPage key={`${route.requestSource ?? ""}:${route.requestId ?? route.entityId ?? route.sceneBlockId ?? "all"}`} entityId={route.entityId} requestId={route.requestId} requestSource={route.requestSource} returnTo={route.returnTo} sceneBlockId={route.sceneBlockId} sceneProjectId={route.sceneProjectId} />
         ) : route.page === "candidates" ? (
           <CandidatesPage key={`${route.tab ?? ""}:${route.candidateId ?? ""}`} tab={route.tab} candidateId={route.candidateId} />
         ) : route.page === "library" ? (
