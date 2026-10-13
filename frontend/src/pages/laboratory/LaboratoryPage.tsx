@@ -1578,6 +1578,7 @@ export function LaboratoryPage({ refCode, mechanismName, ideaId, subview: initia
                     <button
                       type="button"
                       title="Remover batida"
+                      aria-label={`Remover a batida ${idx + 1}`}
                       disabled={loadingIdeaUrl || form.grade_batidas.length <= 1}
                       onClick={() => {
                         setForm((prev) => ({
@@ -1670,7 +1671,9 @@ export function LaboratoryPage({ refCode, mechanismName, ideaId, subview: initia
                       <Button variant="ghost" size="sm" icon={FolderOpen} onClick={() => void handleOpenExportModal(item)}>
                         Exportar
                       </Button>
-                      <Button variant="danger" size="sm" icon={Trash2} onClick={() => void handleDeleteIdea(item.id)} />
+                      {/* E2E 12/10: a lixeira não tinha nome para leitor de tela nem dica. */}
+                      <Button variant="danger" size="sm" icon={Trash2} aria-label={`Excluir a ideia “${item.titulo_exercicio}”`}
+                        title="Excluir ideia" onClick={() => void handleDeleteIdea(item.id)} />
                     </div>
                   </article>
                 ))}

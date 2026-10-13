@@ -5,6 +5,7 @@ import { api, errorMessage } from "../api/client";
 import type { BridgeLink, BridgeStatus, LinkRole, PairingCode } from "../api/types";
 import { LINK_ROLE_LABELS } from "../api/types";
 import { formatDateTime } from "../lib/time";
+import { mainFlowLink } from "../lib/useFlowStatus";
 import { useToast } from "./feedback";
 import { Button, Callout, cx } from "./ui";
 
@@ -14,6 +15,10 @@ export function FlowConnection({ bridge, onChanged }: { bridge: BridgeStatus | n
   const [code, setCode] = useState<PairingCode | null>(null);
   const [error, setError] = useState<string | null>(null);
   const links = bridge?.links ?? [];
+  // A principal primeiro (a mesma do topo), depois as outras online; as desconectadas ficam recolhidas (E2E 12/10).
+  const main = mainFlowLink(links);
+  const online = links.filter((l) => l.online).sort((a, b) => Number(b.id === main?.id) - Number(a.id === main?.id));
+  const offline = links.filter((l) => !l.online);
 
   async function act(work: () => Promise<unknown>, done: string) {
     setBusy(true);
@@ -38,9 +43,12 @@ export function FlowConnection({ bridge, onChanged }: { bridge: BridgeStatus | n
           aqui para você autorizar.
         </p>
       ) : (
+        <>
+        {online.length === 0 && <p className="small muted">Nenhuma extensão conectada agora. Abra o Flow no navegador com a extensão.</p>}
         <ul className="flow-connection__links">
-          {links.map((link) => (
+          {[...online, ...offline].map((link) => link.online ? (
             <li key={link.id} data-testid="flow-connection-link">
+              {link.id === main?.id && <><span className="badge badge--approved">principal</span>{" "}</>}
               <span className={cx("badge", link.online ? "badge--approved" : "badge--draft")}>{link.online ? "conectada" : "desconectada"}</span>{" "}
               {link.label}
               {link.browser ? ` · ${link.browser}` : ""}
@@ -62,8 +70,27 @@ export function FlowConnection({ bridge, onChanged }: { bridge: BridgeStatus | n
               </Button>
               <LinkRoleRow link={link} busy={busy} act={act} />
             </li>
-          ))}
+          ) : null)}
         </ul>
+        {offline.length > 0 && (
+          <details className="flow-connection__old" data-testid="flow-connection-old">
+            <summary>Conexões desconectadas ({offline.length})</summary>
+            <ul className="flow-connection__links">
+              {offline.map((link) => (
+                <li key={link.id} data-testid="flow-connection-link">
+                  <span className="badge badge--draft">desconectada</span> {link.label}
+                  {link.browser ? ` · ${link.browser}` : ""}
+                  {link.extension_version ? ` v${link.extension_version}` : ""} ·{" "}
+                  <span className="muted">{link.last_seen_at ? `último sinal ${formatDateTime(link.last_seen_at)}` : "ainda sem sinal"}</span>{" "}
+                  <Button size="sm" variant="ghost" icon={Unlink} disabled={busy} onClick={() => void act(() => api.bridgeRevoke(link.id), "Vínculo removido.")}>
+                    Desvincular
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
+        </>
       )}
       {(bridge?.requests ?? []).map((pedido) => (
         <Callout key={pedido.id} tone="warning" title="A extensão do Flow pede autorização" role="alert" testId="flow-connection-request">

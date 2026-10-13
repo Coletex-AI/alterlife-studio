@@ -35,8 +35,18 @@ export function useFlowStatus(projectId?: string | null, pollMs = POLL_MS): Flow
     const timer = window.setInterval(() => void reload(), pollMs);
     return () => { window.clearInterval(timer); sequence.current++; };
   }, [reload, pollMs]);
-  const online = (bridge?.links ?? []).find((l) => l.online && l.role !== "gemini") ?? null;
+  const online = mainFlowLink(bridge?.links ?? []);
   return { bridge, run: current.projectId === projectId ? current.run : null, online, reload };
+}
+
+/** A conexão que fala pelo Flow, a mesma no topo e na Produção (E2E 12/10: o topo pegava a primeira online e dizia
+ * "nenhum projeto aberto" enquanto outra conexão estava com o Flow aberto). Ordem: online com projeto do Flow aberto,
+ * depois online, cada grupo pela mais recente. Conexão só do Gemini não conta. */
+export function mainFlowLink(links: BridgeStatus["links"]): BridgeStatus["links"][number] | null {
+  const seen = (l: BridgeStatus["links"][number]) => l.last_seen_at ?? "";
+  const candidates = links.filter((l) => l.online && l.role !== "gemini");
+  candidates.sort((a, b) => Number(!!b.flow_project) - Number(!!a.flow_project) || seen(b).localeCompare(seen(a)));
+  return candidates[0] ?? null;
 }
 
 /** A fila está aberta (pronta, aguardando a vez, na vez, em andamento ou pausada)? */

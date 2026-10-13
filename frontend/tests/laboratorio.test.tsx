@@ -246,6 +246,9 @@ describe("Interface da aba Laboratório", () => {
     expect(await screen.findByText("Ideias Salvas no Laboratório (1)")).toBeInTheDocument();
     expect(screen.getByText("A peça desaparecida")).toBeInTheDocument();
 
+    // E2E 12/10: a lixeira não tinha nome para leitor de tela.
+    expect(screen.getByRole("button", { name: "Excluir a ideia “A peça desaparecida”" })).toHaveAttribute("title", "Excluir ideia");
+
     const btnExport = screen.getByRole("button", { name: "Exportar" });
     fireEvent.click(btnExport);
 

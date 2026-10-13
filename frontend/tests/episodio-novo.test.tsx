@@ -45,6 +45,17 @@ describe("Novo episódio", () => {
     expect(screen.queryByRole("button", { name: "Preparar episódio" })).not.toBeInTheDocument();
   });
 
+  it("enquanto a lista chega diz “Carregando”, nunca “não há episódio anterior” (E2E 12/10)", async () => {
+    const { promise, resolve } = Promise.withResolvers<Awaited<ReturnType<typeof api.listProjects>>>();
+    vi.spyOn(api, "listProjects").mockReturnValue(promise);
+    renderApp(<NewEpisode />);
+    await userEvent.click(screen.getByRole("button", { name: "Novo episódio" }));
+    expect(screen.getByText("Carregando episódios anteriores…")).toBeInTheDocument();
+    expect(screen.queryByText("Ainda não há episódio anterior.")).not.toBeInTheDocument();
+    resolve([]);
+    expect(await screen.findByText("Ainda não há episódio anterior.")).toBeVisible();
+  });
+
   it("recusa texto inválido sem gravar e deixa corrigir pelo arquivo", async () => {
     projects();
     const send = vi.spyOn(api, "newEpisode").mockRejectedValue(new ApiError(422, "invalid_operation", "A fala ficou fora da cena."));

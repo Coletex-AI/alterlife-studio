@@ -100,8 +100,8 @@ def start_local(settings: Settings, wait_s: float = 60.0) -> dict:
     python = engine_python(settings)
     if not python.is_file():
         raise ToolUnavailable(
-            "Motor local de voz não instalado. Rode scripts\\vozes\\instalar-motor-voz.ps1 -PastaDados "
-            f"{settings.data_dir}.",
+            "Motor local de voz não instalado. Rode o instalar-tudo.bat (na pasta do estúdio) ou "
+            f"scripts\\vozes\\instalar-motor-voz.ps1 -PastaDados {settings.data_dir}.",
             code="voice_engine_not_installed",
         )
     with _start_lock:
@@ -146,9 +146,9 @@ def stop_local(settings: Settings) -> dict:
 def local_generate(settings: Settings, route: str, payload: dict) -> tuple[bytes, str, dict]:
     """route: /chatterbox ou /edge. Devolve (bytes, mime, info do serviço)."""
     if not local_status(settings)["running"]:
-        raise ToolUnavailable(
-            "O motor local de voz está desligado. Ligue em Vozes › Motores.", code="voice_engine_stopped"
-        )
+        # Teste E2E de 12/10: "Testar" falhava com o motor desligado e a tela não ligava. Pedir uma voz liga o motor
+        # (sem motor instalado, a mensagem diz como instalar); quem desliga é a pessoa, em Vozes › Motores.
+        start_local(settings)
     data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
     try:
         result = HTTP("POST", _base(settings) + route, {"Content-Type": "application/json"}, data,

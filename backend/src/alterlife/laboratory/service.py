@@ -443,8 +443,10 @@ def localizar_evidencias_referencia(
                         if isinstance(item, dict):
                             segmentos.append(
                                 SegmentoTranscricao(
-                                    inicio_s=float(item.get("start") or item.get("inicio") or 0.0),
-                                    fim_s=float(item.get("end") or item.get("fim") or 0.0),
+                                    inicio_s=_segundos(
+                                        item.get("start") or item.get("inicio") or item.get("inicio_s")
+                                    ),
+                                    fim_s=_segundos(item.get("end") or item.get("fim") or item.get("fim_s")),
                                     texto=str(item.get("text") or item.get("texto") or "").strip(),
                                     locutor=item.get("speaker") or item.get("locutor"),
                                 )
@@ -455,8 +457,10 @@ def localizar_evidencias_referencia(
                         if isinstance(item, dict):
                             segmentos.append(
                                 SegmentoTranscricao(
-                                    inicio_s=float(item.get("start") or item.get("inicio") or 0.0),
-                                    fim_s=float(item.get("end") or item.get("fim") or 0.0),
+                                    inicio_s=_segundos(
+                                        item.get("start") or item.get("inicio") or item.get("inicio_s")
+                                    ),
+                                    fim_s=_segundos(item.get("end") or item.get("fim") or item.get("fim_s")),
                                     texto=str(item.get("text") or item.get("texto") or "").strip(),
                                     locutor=item.get("speaker") or item.get("locutor"),
                                 )
@@ -679,6 +683,25 @@ def listar_origens_ficha(conn: sqlite3.Connection) -> list[OrigemFicha]:
         "SELECT COALESCE(origem_sessao, '') AS origem, COUNT(*) AS total FROM fichas_dramaticas GROUP BY 1 ORDER BY 1"
     ).fetchall()
     return [OrigemFicha(origem=r["origem"], total=r["total"]) for r in rows]
+
+
+def _segundos(valor: Any) -> float:
+    """Tempo de um segmento como número de segundos. Aceita 1.5, "1,5", "0,00 s", "00:01,5" e "1:02:03.4" (E2E 12/10:
+    a transcrição da drika trazia "0,00 s" e a tela mostrava o erro de conversão). Ilegível vira 0, sem derrubar a
+    leitura da transcrição inteira."""
+    if valor is None or isinstance(valor, bool):
+        return 0.0
+    if isinstance(valor, int | float):
+        return float(valor)
+    texto = str(valor).strip().lower().removesuffix("s").strip().replace(",", ".")
+    try:
+        partes = [float(p) for p in texto.split(":")]
+    except ValueError:
+        return 0.0
+    total = 0.0
+    for parte in partes:
+        total = total * 60 + parte
+    return total
 
 
 def obter_referencia(conn: sqlite3.Connection, id_ou_codigo: int | str) -> ReferenciaDetalhe | None:

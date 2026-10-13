@@ -57,6 +57,18 @@ function view(over: Partial<NarrativeView> = {}): NarrativeView {
 }
 
 describe("página História", () => {
+  it("obra autoral sem leitura: explica que a história é o Roteiro e leva até ele, sem instruções de vídeo (E2E 12/10)", async () => {
+    const ws = workspace();
+    vi.spyOn(api, "getProject").mockResolvedValue({ ...ws, project: { ...ws.project, origin_kind: "autoral", has_media: false } });
+    vi.spyOn(api, "narrative").mockResolvedValue(view({ proposals: [], coverage: { ...view().coverage, com_leitura: 0 } }));
+    vi.spyOn(api, "reviewer").mockResolvedValue({ name: "Coletex", kind: "human" });
+    renderApp(<StoryPage projectId={PROJECT} />);
+    const box = await screen.findByTestId("story-authored");
+    expect(within(box).getByRole("link", { name: "Abrir o Roteiro" })).toHaveAttribute("href", paths.script(PROJECT));
+    expect(screen.queryByText(/Importar leitura \(\.json\)/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Pacote de análise para o Claude/)).not.toBeInTheDocument();
+  });
+
   it("endereço próprio entre Estúdio e Biblioteca", () => {
     expect(parseHash(paths.story(PROJECT))).toEqual({ page: "project", projectId: PROJECT, area: "historia" });
   });

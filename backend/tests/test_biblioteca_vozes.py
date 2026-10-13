@@ -136,7 +136,7 @@ def test_reference_upload_validates_format_duration_provenance_and_duplicates(cl
     assert duplicate.json()["detail"]["code"] == "voice_duplicate"
 
 
-def test_chatterbox_take_saves_audio_hash_and_reproducible_params(client, fake, settings):
+def test_chatterbox_take_saves_audio_hash_and_reproducible_params(client, fake, settings, monkeypatch):
     client.post("/api/voices/import/elton")
     andrea = next(v for v in client.get("/api/voices").json() if v["name"] == "Andrea")
     take = client.post(f"/api/voices/{andrea['id']}/takes",
@@ -155,9 +155,22 @@ def test_chatterbox_take_saves_audio_hash_and_reproducible_params(client, fake, 
                                                      f"{andrea['reference_sha256']}.wav").read_bytes()
 
     fake.local_up = False
+    # Desligado e sem motor instalado: diz como instalar, nada é gravado.
     stopped = client.post(f"/api/voices/{andrea['id']}/takes", json={"text": "De novo"})
-    assert stopped.status_code == 503 and stopped.json()["detail"]["code"] == "voice_engine_stopped"
+    assert stopped.status_code == 503 and stopped.json()["detail"]["code"] == "voice_engine_not_installed"
+    assert "instalar-tudo.bat" in stopped.json()["detail"]["message"]
     assert len(client.get(f"/api/voices/{andrea['id']}/takes").json()) == 1
+    # Desligado e instalado: pedir a voz liga o motor e gera (E2E 12/10: "Testar" não ligava).
+    started = []
+
+    def start(s, wait_s=60.0):  # noqa: ANN001, ANN202
+        started.append(1)
+        fake.local_up = True
+
+    monkeypatch.setattr(engines, "start_local", start)
+    again = client.post(f"/api/voices/{andrea['id']}/takes", json={"text": "De novo"})
+    assert again.status_code == 201, again.text
+    assert started == [1] and len(client.get(f"/api/voices/{andrea['id']}/takes").json()) == 2
 
 
 def test_elevenlabs_key_never_stored_and_monthly_cap_enforced(client, fake, settings):

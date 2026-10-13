@@ -257,6 +257,17 @@ def context(db, project_id: str, place: Place) -> dict:
         return result
 
 
+INBOX_CAPABILITIES = (
+    "Para aprovar é o único lugar das decisões: aprovar e recusar na própria linha, com a revisão exata. "
+    "Aprovação em lote existe: nos grupos de imagens e itens da Biblioteca e nos de roteiros e prompts, os itens vistos "
+    "inteiros na tela ganham 'Selecionar' e o botão 'Aprovar os selecionados' (cada aprovação fica no histórico). "
+    "Fichas, roteiro autoral, arquivamento e gasto de créditos nunca vão em lote. "
+    "Há busca, filtro por tipo (Vídeos, Referências, Fichas, Personagens, Roteiros e prompts, Episódios, Outros) e por "
+    "quem decide; 'Revisão em conjunto' aprova de uma vez o que falta numa cena. Se a lista estiver vazia ou filtrada, "
+    "diga que não há itens agora (ou que o filtro esconde), nunca que a função não existe."
+)
+
+
 def page_context(db, place: Place) -> dict:
     result = context(db, place.project_id, place) if place.project_id else {"tela": place.area}
     result.update(rota=place.route, pagina=place.page, conteudo_visivel=place.visible)
@@ -268,6 +279,9 @@ def page_context(db, place: Place) -> dict:
                 "SELECT id, project_id, name, kind, identity_spec, style_spec FROM library_entities "
                 "WHERE deleted = 0 ORDER BY name LIMIT 100")]
         if place.page == "inbox":
+            # E2E 12/10: sem isto a conversa afirmou que "não existe aprovação em lote". A tela pode estar filtrada ou
+            # vazia agora; o que ela sabe fazer não depende do que está visível.
+            result["capacidades_da_tela"] = INBOX_CAPABILITIES
             result["pedidos"] = [dict(r) for r in conn.execute(
                 "SELECT id, type, target_id, state, instruction FROM agent_requests "
                 "ORDER BY created_at DESC LIMIT 100")]

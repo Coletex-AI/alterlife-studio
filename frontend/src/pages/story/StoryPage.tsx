@@ -20,7 +20,7 @@ import { Button, Callout, cx } from "../../components/ui";
 import { formatDateTime, formatRange } from "../../lib/time";
 import { useResource } from "../../lib/useResource";
 import { isAuthoredProject } from "../../lib/nextStep";
-import { paths } from "../../navigation";
+import { NavLink, paths } from "../../navigation";
 import { AnalysisPackageSection } from "./AnalysisPackageSection";
 import { ContextChanges, defaultContextChoice } from "./ContextChanges";
 import { LibraryPlanSection } from "./LibraryPlanSection";
@@ -500,6 +500,26 @@ export function StoryPage({ projectId }: { projectId: string }) {
   const pending = view.proposals.filter((p) => p.status === "pending" || p.status === "partial");
   const discarded = view.proposals.filter((p) => p.status === "discarded");
   const who = reviewer.data;
+
+  // E2E 12/10: na obra autoral não há vídeo para ler; a história (frase, sinopse, cenas e falas) é o Roteiro.
+  if (isAuthoredProject(ws.project) && view.coverage.com_leitura === 0 && view.proposals.length === 0) {
+    return (
+      <div className="page story-page">
+        <ProjectCrumbs projectId={projectId} authored name={ws.project.name} page="História" />
+        <header className="page-header">
+          <div>
+            <h1>História</h1>
+            <p className="page-header__lead">Esta é uma obra autoral: a história é o Roteiro (a frase, a sinopse, as cenas e as falas).</p>
+          </div>
+        </header>
+        <ProjectNav projectId={projectId} area="historia" authored />
+        <Callout tone="info" title="A leitura de vídeo não se aplica aqui" testId="story-authored">
+          <p>Esta página serve para o agente ler um vídeo de referência. Para escrever ou mudar a história desta obra, use o Roteiro.</p>
+          <NavLink to={paths.script(projectId)} className="btn btn--primary btn--sm">Abrir o Roteiro</NavLink>
+        </Callout>
+      </div>
+    );
+  }
 
   return (
     <div className="page story-page">
