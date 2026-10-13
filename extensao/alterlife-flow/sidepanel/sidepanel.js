@@ -767,6 +767,9 @@
   const MAX_VOLTAS_GRADE = 3;
   /** T51: recusas do Estúdio por resultado (chave da mídia no Flow). */
   const RECUSAS_RESULTADO = new Map();
+  // T71: blocos com outro texto (não são deste trecho) e avisos já dados, por trecho; recarregar o painel zera.
+  const DESCARTADOS_TROCA = new Map();
+  const AVISADOS_TROCA = new Set();
   const ESPERA_GRADE_MS = 3 * 60000;
 
   /** F2-37: envio único autorizado; retomada apenas procura, nunca regenera. T44 correção 1: cada passo do envio e
@@ -834,16 +837,30 @@
       return;
     }
     const matching = [];
+    const descartados = DESCARTADOS_TROCA.get(task.id) || new Set();
+    DESCARTADOS_TROCA.set(task.id, descartados);
     for (const key of seen.carregados || []) {
+      // T71 (12/10): cada volta abria e fechava o mesmo vídeo. Bloco com OUTRO texto não é deste pedido: não reabre.
+      if (descartados.has(key)) continue;
       const detail = await detalhesDoBloco(flow, key, false, task.attached?.length);
       if (!detail.ok || detail.midia !== "video") continue;
       const normalized = (t) => String(t || "").replace(/\s+/g, " ").trim();
+      if (normalized(detail.history_text) !== normalized(task.text)) { descartados.add(key); continue; }
       const ids = detail.history_ref_ids;
       const expected = (task.attached || []).map(a => a.file_id);
-      if (normalized(detail.history_text) === normalized(task.text) && ids?.length === expected.length &&
-          new Set(ids).size === expected.length && expected.every(id => ids.includes(id))) {
-        // A página agrupa imagem/vídeo; só depois de conferir todos os ids, normalizar à ordem lógica do pacote.
+      const source = (task.attached || []).find(a => a.kind === "video")?.file_id;
+      const todos = ids?.length === expected.length && new Set(ids).size === expected.length && expected.every(id => ids.includes(id));
+      // Com 7 anexos (vídeo + 6 imagens) o histórico do Flow mostra só parte das miniaturas: o pedido de 12/10 21:19
+      // nunca conferia e a extensão reabria o vídeo sem parar. Bloco NOVO (fora da linha de base), com o MESMO texto,
+      // cujos anexos lidos são todos do pacote e incluem o vídeo de origem, é deste pedido.
+      const parte = !todos && ids?.length > 0 && ids.every(id => expected.includes(id)) && (!source || ids.includes(source));
+      if (todos || parte) {
+        // A página agrupa imagem/vídeo; só depois de conferir os ids, normalizar à ordem lógica do pacote.
+        if (parte) monitor(`resultado com o mesmo texto; o Flow mostra ${ids.length} de ${expected.length} anexos, todos do pacote (inclui o vídeo de origem)`);
         matching.push({ key, detail: { ...detail, history_ref_ids: expected } });
+      } else if (!AVISADOS_TROCA.has(`${task.id}:${key}`)) {
+        AVISADOS_TROCA.add(`${task.id}:${key}`);
+        monitor(`resultado com o mesmo texto, mas os anexos não conferem (li ${ids ? ids.length : "ilegíveis"} de ${expected.length}); continuo procurando sem reenviar`, "aviso");
       }
     }
     if (matching.length !== 1) {
