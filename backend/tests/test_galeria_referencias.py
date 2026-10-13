@@ -198,6 +198,18 @@ def test_fenaky_sem_pasta_diz_onde_configurar(db, store, settings, tmp_path):
         referencias.import_fenaky(db, store, replace(settings, fenaky_dir=tmp_path / "nada"), project, ACTOR)
 
 
+def test_galeria_padrao_ao_lado_do_repositorio_senao_dentro_do_clone(tmp_path, monkeypatch):
+    from alterlife import config
+
+    beside, inside = tmp_path / "producao" / "referencias-fenaky", tmp_path / "clone" / "referencias" / "fenaky"
+    monkeypatch.setattr(config, "BESIDE_REPO_FENAKY_DIR", beside)
+    monkeypatch.setattr(config, "IN_REPO_FENAKY_DIR", inside)
+    assert config.default_fenaky_dir() == inside  # clone novo: o instalar-tudo.bat baixa a galeria para cá
+    beside.mkdir(parents=True)
+    (beside / "recipes.json").write_text("[]", encoding="utf-8")
+    assert config.default_fenaky_dir() == beside  # quem já tinha a pasta ao lado continua com ela
+
+
 class _Response(io.BytesIO):
     def __enter__(self):  # noqa: ANN204
         return self

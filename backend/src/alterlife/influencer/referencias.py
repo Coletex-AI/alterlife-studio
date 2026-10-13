@@ -170,8 +170,9 @@ def import_fenaky(
     folder = settings.fenaky_dir
     if folder is None or not (folder / "recipes.json").is_file():
         raise NotFound(
-            f"Conjunto Fenaky não encontrado em {folder}: falta recipes.json. Informe a pasta em ALTERLIFE_FENAKY_DIR "
-            "ou em alterlife.toml ([importacao] fenaky)."
+            f"Conjunto Fenaky não encontrado em {folder}: falta recipes.json. Rode o instalar-tudo.bat (ele baixa a "
+            "galeria de referência do GitHub) ou informe a pasta em ALTERLIFE_FENAKY_DIR ou em alterlife.toml "
+            "([importacao] fenaky)."
         )
     with db.read() as conn:
         project_row(conn, project_id)

@@ -22,6 +22,15 @@ LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1"}
 BESIDE_REPO_INSPECTION_DIR = REPO_ROOT.parent / "pesquisa" / "inspecao-flow"
 # Conjunto Fenaky de vídeos de referência (originais em alta, playback e receitas), baixado ao lado do repositório.
 BESIDE_REPO_FENAKY_DIR = REPO_ROOT.parent / "producao" / "referencias-fenaky"
+# Na entrega completa (13/10), o instalar-tudo.bat põe o mesmo conjunto dentro do clone (fora do Git).
+IN_REPO_FENAKY_DIR = REPO_ROOT / "referencias" / "fenaky"
+
+
+def default_fenaky_dir() -> Path:
+    """Pasta do conjunto Fenaky sem configuração: a de quem já a tinha ao lado do repositório; senão a do clone."""
+    if (BESIDE_REPO_FENAKY_DIR / "recipes.json").is_file():
+        return BESIDE_REPO_FENAKY_DIR
+    return IN_REPO_FENAKY_DIR
 
 
 def default_tool_search_dirs(desktop: bool = True) -> tuple[Path, ...]:
@@ -291,7 +300,7 @@ def load_settings(env: Mapping[str, str] | None = None, config_file: Path | None
         motion_roots=tuple(_resolve(text, REPO_ROOT) for text in motion_texts),
         voice_engine_port=int(env.get("ALTERLIFE_VOICE_ENGINE_PORT") or voices.get("porta_motor") or 8793),
         elton_voices_dir=_resolve(elton_text, REPO_ROOT) if elton_text else None,
-        fenaky_dir=_resolve(env.get("ALTERLIFE_FENAKY_DIR") or imports.get("fenaky") or str(BESIDE_REPO_FENAKY_DIR),
+        fenaky_dir=_resolve(env.get("ALTERLIFE_FENAKY_DIR") or imports.get("fenaky") or str(default_fenaky_dir()),
                             REPO_ROOT),  # fmt: skip
     )
     return settings

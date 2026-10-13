@@ -32,3 +32,6 @@ blob-report/
 
 # Configuração local do estúdio (caminhos desta máquina); o exemplo versionado é alterlife.example.toml
 alterlife.toml
+
+# Galeria de referência (Fenaky) baixada pelo instalar-tudo.bat do Release do GitHub; mídia fica fora do Git.
+referencias/
