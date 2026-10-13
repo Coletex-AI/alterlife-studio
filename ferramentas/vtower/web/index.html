@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>vTower — Biblioteca Pessoal</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/css/tokens.css">
+<link rel="stylesheet" href="/static/css/base.css">
+<link rel="stylesheet" href="/static/css/componentes.css">
+<link rel="stylesheet" href="/static/css/atlas.css">
+</head>
+<body data-view="atlas">
+<div class="shell">
+    <aside class="sidebar">
+        <a href="#biblioteca" class="logo" aria-label="vTower Início">
+            <span class="tower"><i></i><i></i><i></i></span>vTower<span class="logo-period">.</span>
+        </a>
+
+        <div class="workspace">
+            <span class="avatar">C</span>
+            <div>Meu espaço<small>Biblioteca pessoal</small></div>
+            <span class="workspace-chevron">⌄</span>
+        </div>
+
+        <nav aria-label="Navegação principal">
+            <button class="nav-item aba selected" data-tela="biblioteca" aria-selected="true">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="7" height="16" rx="1"/><path d="M14 4h6v16h-6zM6 8h1m10 0h1M6 16h1m10 0h1"/></svg>
+                <span>Biblioteca</span>
+            </button>
+            <button class="nav-item aba" data-tela="fila" aria-selected="false">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h12m-12 6h9m-9 6h6m6-7 5 4-5 4z"/></svg>
+                <span>Transferências</span>
+                <small id="badge-fila">0</small>
+            </button>
+            <button class="nav-item aba" data-tela="concluidos" aria-selected="false">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M3 14h18M16 17h2"/></svg>
+                <span>Concluídos</span>
+            </button>
+            <button class="nav-item aba" data-tela="ajustes" aria-selected="false">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="8" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="10" cy="18" r="2"/></svg>
+                <span>Preferências</span>
+            </button>
+        </nav>
+
+        <div class="side-bottom">
+            <button class="nav-item aba" data-tela="guia" aria-selected="false">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 0 1 6 0c0 2-3 2-3 4m0 3v.1"/></svg>
+                <span>Como funciona</span>
+            </button>
+            <div class="side-storage" id="side-storage-info">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 18a5 5 0 0 1-1-10 7 7 0 0 1 13-1 5.5 5.5 0 0 1 0 11z"/></svg>
+                <span>Sua coleção, preservada<small id="side-storage-contagem">Carregando...</small></span>
+            </div>
+            <div class="profile">
+                <span class="avatar">C</span>
+                <span>Curador da biblioteca<small>vTower Local</small></span>
+            </div>
+        </div>
+    </aside>
+
+    <div class="workspace-main">
+        <header class="breadcrumb">
+            <span>Meu espaço</span>
+            <span class="breadcrumb-sep">/</span>
+            <span class="breadcrumb-title" id="breadcrumb-tela">Biblioteca</span>
+            <div class="local-status" id="indicador-status">
+                <i class="live-dot"></i>
+                <span id="texto-status">vTower Local · Online</span>
+            </div>
+        </header>
+
+        <main id="main" tabindex="-1">
+            <section class="tela" id="tela-biblioteca"></section>
+            <section class="tela" id="tela-fila" hidden></section>
+            <section class="tela" id="tela-concluidos" hidden></section>
+            <section class="tela" id="tela-ajustes" hidden></section>
+            <section class="tela" id="tela-guia" hidden></section>
+        </main>
+
+        <footer class="app-footer">
+            <span>vTower • Seu conhecimento, no seu espaço.</span>
+            <span id="rodape-telemetria">vTower v1.0 • 127.0.0.1:8765</span>
+        </footer>
+    </div>
+</div>
+
+<dialog id="dialog">
+    <div id="dialog-content"></div>
+</dialog>
+
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script>window.VTOWER_TOKEN = "__TOKEN__";</script>
+<script type="module" src="/static/js/app.js"></script>
+</body>
+</html>

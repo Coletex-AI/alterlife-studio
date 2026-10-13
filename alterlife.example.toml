@@ -45,7 +45,8 @@ tempo_limite_ffmpeg_s = 900
 
 # Ferramentas locais do usuário (etapa 3). O estúdio só as executa como processos separados, no Python delas;
 # não copia, instala nem altera nada nelas, e não baixa modelos. Vazio = procurar pastas chamadas "vtower" e
-# "Tvideo" na Área de Trabalho (também a do OneDrive); a página Ambiente diz o que foi detectado.
+# "Tvideo" na Área de Trabalho (também a do OneDrive) e, por último, as que vêm no clone em ferramentas\
+# (preparadas pelo instalar-tudo.bat); a página Ambiente diz o que foi detectado.
 # Como preparar as duas num computador novo: docs/INSTALACAO.md.
 # vTower: baixa vídeos de links públicos. O estúdio sempre passa um cookiefile VAZIO (o vTower usaria sozinho
 # o arquivo padrão de cookies dele). Se a plataforma pedir login ou cookies, o estúdio para e explica.

@@ -1,0 +1,39 @@
+[project]
+name = "tvideo"
+version = "0.1.0"
+description = "Ferramenta unificada para assistir, transcrever e entender vídeos do YouTube"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "yt-dlp>=2023.11.16",
+    "youtube-transcript-api>=0.6.2",
+    "faster-whisper>=0.10.0",
+    "chromadb>=0.4.22",
+    "sentence-transformers>=2.3.1",
+    "ollama>=0.1.6",
+    "click>=8.1.7",
+    "rich>=13.7.0",
+    "pydantic>=2.5.3",
+    "pydantic-settings>=2.1.0",
+    "numpy>=1.26.0",
+    "requests>=2.31.0",
+]
+
+[project.optional-dependencies]
+api = ["fastapi>=0.109.0", "uvicorn>=0.27.0.1"]
+web = ["streamlit>=1.31.0"]
+visual = ["opencv-python>=4.9.0.80", "pillow>=10.2.0"]
+
+[project.scripts]
+tvideo = "tvideo.cli:cli"
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.setuptools.packages.find]
+include = ["tvideo*"]
+
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"

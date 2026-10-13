@@ -14,3 +14,6 @@ docs/planejamento/** -text
 
 # Extensão ELTON FLOW 1.5.3 original (cópia do computador do usuário): bytes exatos.
 extensao/original/** -text
+
+# Instalador completo (dois cliques): CRLF também no download avulso.
+instalar-tudo.bat -text

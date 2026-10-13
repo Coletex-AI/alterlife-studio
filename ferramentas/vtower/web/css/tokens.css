@@ -1,0 +1,29 @@
+/* Sistema de design do vTower.
+   Quente (--aqui) e o que esta no disco, comigo.
+   Frio (--la) e o que esta na nuvem, longe.
+   A cor carrega o mesmo eixo das duas colunas de posse. */
+
+:root {
+    --ground: #14161d;
+    --surface: #1b1e27;
+    --surface-alta: #232734;
+    --line: #2a2f3c;
+    --paper: #e8e3d9;
+    --muted: #8a8f9e;
+    --aqui: #d9a05b;
+    --la: #6fa8b8;
+    --falha: #c96a5c;
+
+    --fonte-ui: "Archivo", ui-sans-serif, system-ui, sans-serif;
+    --fonte-dado: "IBM Plex Mono", ui-monospace, "Cascadia Mono", monospace;
+
+    --px-1: 4px;
+    --px-2: 8px;
+    --px-3: 12px;
+    --px-4: 16px;
+    --px-6: 24px;
+    --px-8: 32px;
+
+    --raio: 3px;
+    --linha-fina: 1px solid var(--line);
+}

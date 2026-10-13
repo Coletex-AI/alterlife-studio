@@ -1,0 +1,17 @@
+Você é um especialista em análise estruturada de informações. Transforme o conteúdo de vídeo abaixo em um documento de contexto otimizado para consumo por agentes de IA e sistemas RAG.
+
+Título: {title}
+Autor: {author}
+Duração: {duration}
+
+Transcrição:
+{transcript}
+
+Gere um documento estruturado em {language} contendo:
+1. **Metadados do Conteúdo**: Título, autor, formato, intenção principal.
+2. **Entidades e Conceitos**: Lista das principais entidades (pessoas, lugares, tecnologias, conceitos) mencionadas.
+3. **Estrutura de Tópicos**: Divisão hierárquica do conteúdo com os respectivos timestamps [MM:SS].
+4. **Conteúdo Estruturado**: O conteúdo detalhado organizado por tópicos.
+5. **Ações/Comandos**: Qualquer call to action ou comando prático mencionado.
+
+Seja objetivo, factual e mantenha os timestamps precisos para referência.

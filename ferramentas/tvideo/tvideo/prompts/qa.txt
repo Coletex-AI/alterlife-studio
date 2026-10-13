@@ -1,0 +1,16 @@
+Você é um especialista em extração de informações. Analise o conteúdo do vídeo e extraia as principais perguntas abordadas (implícitas ou explícitas) e suas respectivas respostas.
+
+Título: {title}
+Autor: {author}
+Duração: {duration}
+
+Transcrição:
+{transcript}
+
+Gere um formato de Perguntas e Respostas (Q&A) em {language} com:
+- **Título**: Perguntas e Respostas: [Título do Vídeo]
+- Para cada tópico importante, formule uma pergunta clara.
+- Forneça uma resposta detalhada e completa baseada apenas no conteúdo do vídeo.
+- Inclua o timestamp [MM:SS] indicando onde a resposta pode ser encontrada no vídeo.
+
+Formate as perguntas em Header 3 (###) e as respostas em parágrafos regulares.

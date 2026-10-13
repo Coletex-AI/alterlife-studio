@@ -28,6 +28,9 @@ $Motor = Join-Path (Resolve-Path $PastaDados) 'motores\voz'
 $Venv = Join-Path $Motor 'venv'
 $Py = Join-Path $Venv 'Scripts\python.exe'
 New-Item -ItemType Directory -Force -Path $Motor | Out-Null
+# Daqui em diante só programas externos, cada um conferido pelo $LASTEXITCODE. No PowerShell 5.1, 'Stop' transforma
+# qualquer linha no stderr (aviso do pip, traceback da sondagem do torch numa máquina nova) em parada do script.
+$ErrorActionPreference = 'Continue'
 
 if (-not (Test-Path $Py)) {
     if ($PythonBase) {
@@ -57,4 +60,5 @@ if ($LASTEXITCODE -ne 0) { throw 'Falha ao instalar o chatterbox-tts.' }
 if ($LASTEXITCODE -ne 0) { throw 'Falha ao instalar as dependências do motor de voz.' }
 
 & $Py -c "import torch, chatterbox, edge_tts; print('torch', torch.__version__, 'cuda', torch.cuda.is_available())"
+if ($LASTEXITCODE -ne 0) { throw 'O motor de voz foi instalado, mas não abre (torch, chatterbox ou edge_tts).' }
 Write-Host "Motor de voz instalado em $Venv. Ligue pela página Vozes do Estúdio."

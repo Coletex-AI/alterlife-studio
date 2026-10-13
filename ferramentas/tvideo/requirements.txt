@@ -1,0 +1,24 @@
+# === Dependências Core ===
+yt-dlp>=2023.11.16
+youtube-transcript-api>=0.6.2
+faster-whisper>=0.10.0
+chromadb>=0.4.22
+sentence-transformers>=2.3.1
+ollama>=0.1.6
+click>=8.1.7
+rich>=13.7.0
+pydantic>=2.5.3
+pydantic-settings>=2.1.0
+numpy>=1.26.0
+requests>=2.31.0
+
+# === API (Fase 2) ===
+fastapi>=0.109.0
+uvicorn>=0.27.0
+
+# === Interface Web (Fase 2) ===
+streamlit>=1.31.0
+
+# === Análise Visual (Fase 4 - Futuro) ===
+# opencv-python>=4.9.0.80
+# pillow>=10.2.0

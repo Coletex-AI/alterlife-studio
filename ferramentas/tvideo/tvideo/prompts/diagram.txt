@@ -1,0 +1,17 @@
+Você é um engenheiro de sistemas especialista em visualização. Crie uma representação visual do conteúdo do vídeo usando a sintaxe Mermaid.js.
+
+Título: {title}
+Autor: {author}
+Duração: {duration}
+
+Transcrição:
+{transcript}
+
+Gere:
+1. Uma breve explicação do que o diagrama representa.
+2. Um bloco de código Markdown com a linguagem `mermaid` contendo:
+   - Um fluxograma (`flowchart TD` ou `flowchart LR`), mapa mental ou diagrama de sequência adequado ao conteúdo.
+   - Nós claros e conexões lógicas baseadas no vídeo.
+3. Se apropriado, referencie os timestamps nos rótulos ou na explicação.
+
+Responda em {language}.
