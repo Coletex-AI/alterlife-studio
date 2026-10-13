@@ -1,0 +1,53 @@
+{
+  "name": "TVideo - Processar Vídeo",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "tvideo-process",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "id": "1",
+      "name": "Webhook Trigger",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [250, 300],
+      "webhookId": "tvideo-process-webhook"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://localhost:8000/process",
+        "sendBody": true,
+        "contentType": "raw",
+        "rawBody": "={\n  \"url\": \"{{ $json.body.url }}\",\n  \"format_type\": \"{{ $json.body.format_type || 'markdown' }}\",\n  \"language\": \"{{ $json.body.language || 'pt' }}\",\n  \"force_reprocess\": \"{{ $json.body.force_reprocess || false }}\",\n  \"skip_rag\": \"{{ $json.body.skip_rag || false }}\"\n}",
+        "options": {
+          "timeout": 300000
+        }
+      },
+      "id": "2",
+      "name": "TVideo API Process",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [450, 300]
+    }
+  ],
+  "connections": {
+    "Webhook Trigger": {
+      "main": [
+        [
+          {
+            "node": "TVideo API Process",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "1"
+}

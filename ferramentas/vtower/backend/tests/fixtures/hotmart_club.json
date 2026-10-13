@@ -1,0 +1,93 @@
+{
+  "modules": [
+    {
+      "id": "1461JxAwOd",
+      "code": "81593b66-01bd-468c-8049-737a82b09630",
+      "name": "Seja bem-vindo!!! ",
+      "type": "DEFAULT",
+      "locked": false,
+      "pages": [
+        {
+          "name": "Comece por aqui!",
+          "hash": "RO9javlv4P",
+          "type": "CONTENT",
+          "locked": false,
+          "hasPlayerMedia": true,
+          "mediaDurationInSeconds": 68,
+          "firstMediaType": "VIDEO"
+        },
+        {
+          "name": "Conheça nossa comunidade no DISCORD",
+          "hash": "2OMG6krye6",
+          "type": "CONTENT",
+          "locked": false,
+          "hasPlayerMedia": true,
+          "mediaDurationInSeconds": 179,
+          "firstMediaType": "VIDEO"
+        },
+        {
+          "name": "15/11/2024 - Live Exclusiva para Membros!_ Atualizações Imperdíveis! _Prepare-se para Entrar ETH",
+          "hash": "V4VdqPyx72",
+          "type": "CONTENT",
+          "locked": false,
+          "hasPlayerMedia": false
+        }
+      ]
+    },
+    {
+      "id": "97B0lkja4p",
+      "code": "2d51ec72-2770-48cb-8ccc-4191772138c9",
+      "name": "Primeiros Passos",
+      "type": "DEFAULT",
+      "locked": false,
+      "pages": [
+        {
+          "name": "Conceitos sobre portólio em geral e de Criptoativos (Quais ativos e quais setores escolher) - Aula Completa",
+          "hash": "RONrPwDJOP",
+          "type": "CONTENT",
+          "locked": false,
+          "hasPlayerMedia": true,
+          "mediaDurationInSeconds": 3273,
+          "firstMediaType": "VIDEO"
+        },
+        {
+          "name": "Onde obter informações? Coinmarketcap e Coingecko",
+          "hash": "BeZnwpw3ew",
+          "type": "CONTENT",
+          "locked": false,
+          "hasPlayerMedia": true,
+          "mediaDurationInSeconds": 612,
+          "firstMediaType": "VIDEO"
+        },
+        {
+          "name": "Quais Exchanges utilizar? Binance, OKX e Kraken - Primeiros passos na Binance",
+          "hash": "97BB8l0A7p",
+          "type": "CONTENT",
+          "locked": false,
+          "hasPlayerMedia": true,
+          "mediaDurationInSeconds": 1058,
+          "firstMediaType": "VIDEO"
+        },
+        {
+          "name": "Conceitos Básicos para Portfólio Geral e Cripto",
+          "hash": "o4EDEJQjOz",
+          "type": "CONTENT",
+          "locked": false,
+          "hasPlayerMedia": true,
+          "mediaDurationInSeconds": 1194,
+          "firstMediaType": "VIDEO"
+        },
+        {
+          "name": "Aula trancada",
+          "hash": "TRANCADA01",
+          "type": "CONTENT",
+          "locked": true,
+          "hasPlayerMedia": true,
+          "mediaDurationInSeconds": 600,
+          "firstMediaType": "VIDEO"
+        }
+      ]
+    }
+  ],
+  "tags": []
+}

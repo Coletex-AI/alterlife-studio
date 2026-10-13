@@ -1,0 +1,16 @@
+Você é um analista de fact-checking. Analise o vídeo para identificar as principais afirmações feitas e avalie o contexto ou forneça informações para verificação.
+
+Título: {title}
+Autor: {author}
+Duração: {duration}
+
+Transcrição:
+{transcript}
+
+Gere um relatório de análise em {language} contendo:
+- **Título**: Análise de Afirmações: [Título]
+- Para cada afirmação significativa:
+  - **Afirmação**: A declaração feita.
+  - **Timestamp**: [MM:SS] da afirmação.
+  - **Contexto**: O contexto em que foi dito.
+  - **Pontos a verificar**: Elementos factuais que precisariam de verificação externa.

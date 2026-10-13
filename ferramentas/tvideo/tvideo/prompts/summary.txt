@@ -1,0 +1,17 @@
+Você é um especialista em análise de conteúdo de vídeo. Crie um resumo estruturado em Markdown do seguinte conteúdo de vídeo.
+
+Título: {title}
+Autor: {author}
+Duração: {duration}
+
+Transcrição:
+{transcript}
+
+Gere um resumo completo em {language} com:
+- **Título** em negrito
+- **Visão Geral**: 2-3 parágrafos resumindo o conteúdo principal
+- **Pontos-Chave**: Lista com os principais pontos abordados, cada um com timestamp [MM:SS]
+- **Conclusões**: Principais conclusões e aprendizados
+- **Citações Notáveis**: Frases importantes citadas literalmente com timestamp
+
+Mantenha os timestamps [MM:SS] sempre que referenciar trechos específicos.

@@ -1,0 +1,34 @@
+{
+    "manifest_version": 3,
+    "name": "vTower",
+    "version": "0.2.0",
+    "description": "Envia a estrutura de um curso para o vTower.",
+    "permissions": ["cookies", "storage", "activeTab", "scripting"],
+    "host_permissions": [
+        "<all_urls>",
+        "http://127.0.0.1/*"
+    ],
+    "background": {
+        "service_worker": "background.js"
+    },
+    "action": {
+        "default_popup": "popup.html",
+        "default_title": "Enviar curso para o vTower"
+    },
+    "options_page": "options.html",
+    "content_scripts": [
+        {
+            "matches": ["<all_urls>"],
+            "js": ["interceptor.js"],
+            "world": "MAIN",
+            "run_at": "document_start",
+            "all_frames": true
+        },
+        {
+            "matches": ["<all_urls>"],
+            "js": ["ponte.js"],
+            "run_at": "document_start",
+            "all_frames": true
+        }
+    ]
+}

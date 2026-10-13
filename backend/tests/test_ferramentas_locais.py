@@ -18,7 +18,7 @@ from pathlib import Path
 import pytest
 
 import ferramentas_simuladas as simuladas
-from alterlife.config import Settings, load_settings
+from alterlife.config import REPO_ROOT, Settings, default_tool_search_dirs, load_settings
 from alterlife.domain.errors import ToolFailed, ToolUnavailable
 from alterlife.integrations import local_tools as tools
 
@@ -147,8 +147,20 @@ def test_testes_nunca_procuram_as_ferramentas_reais(settings: Settings, tmp_path
     # Revisão de 7509e66: a fixture procurava na Área de Trabalho e achava o vTower real do usuário.
     assert settings.tool_search_dirs == ()
     config = write(tmp_path / "sem-busca.toml", "[ferramentas]\nprocurar_na_area_de_trabalho = false\n")
-    assert load_settings(env={}, config_file=config).tool_search_dirs == ()
+    # Sem a Área de Trabalho, só a cópia que vem no clone (ferramentas/), nunca a instalação real do usuário.
+    assert load_settings(env={}, config_file=config).tool_search_dirs == (REPO_ROOT / "ferramentas",)
     assert load_settings(env={}, config_file=None).tool_search_dirs  # o padrão continua procurando
+
+
+def test_entrega_completa_traz_tvideo_e_vtower_em_ferramentas() -> None:
+    dirs = default_tool_search_dirs()
+    assert dirs[-1] == REPO_ROOT / "ferramentas"  # Área de Trabalho primeiro: instalações antigas continuam valendo
+    for name, package in (("tvideo", "tvideo/core/transcriber.py"), ("vtower", "backend/vtower/downloader.py")):
+        folder = REPO_ROOT / "ferramentas" / name
+        assert name in tools.FOLDER_NAMES[name]
+        assert (folder / "pyproject.toml").is_file() and (folder / package).is_file()
+        locked = (folder / "requisitos-travados.txt").read_text(encoding="utf-8").splitlines()
+        assert locked and all("==" in line and "file:" not in line for line in locked if line.strip())
 
 
 def test_nao_configurado_diz_onde_configurar(settings: Settings) -> None:

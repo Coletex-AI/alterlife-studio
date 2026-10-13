@@ -1,0 +1,43 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+.pytest_cache/
+
+# Banco e dados locais
+data/
+*.db
+*.db-journal
+*.db-wal
+
+# Mídia baixada — nunca versionar
+*.mp4
+*.mkv
+*.webm
+*.m4a
+*.part
+*.ytdl
+
+# Segredos
+.env
+config.local.json
+# Anotacoes de acesso a areas de membros: login, senha, CPF em texto puro.
+sas.txt
+enzo.txt
+
+# Despejos de captura e diagnostico da extensao
+vtower-captura*.json
+vtower-diagnostico*.json
+
+# Capturas de tela e copias de trabalho na raiz — material de apoio, nao codigo
+/*.png
+/Dash/
+
+# SO / editor
+Thumbs.db
+desktop.ini
+.DS_Store
+.vscode/
+.idea/

@@ -29,6 +29,17 @@ from .service import (
     utc_iso_now,
 )
 
+
+def _lab_python(settings: Settings) -> str:
+    """Python com faster-whisper e Pillow para o material do Laboratório. Ordem: o ambiente de pesquisa já conhecido;
+    o ambiente do TVideo (tem os dois e vem na entrega completa, em ``ferramentas/``); por último o do estúdio."""
+    found = _obter_python_extrator()
+    if found != sys.executable:
+        return found
+    tvideo = locate(settings, "tvideo").python
+    return str(tvideo) if tvideo is not None else found
+
+
 KIND = "laboratory_link_analysis"
 UNAVAILABLE = "laboratory_link_unavailable"
 
@@ -130,7 +141,7 @@ class LinkAnalysisHandlers:
         def material(ctx: StepContext):
             preserved()
             out.mkdir(parents=True, exist_ok=True)
-            python = str(settings.laboratory_python) if settings.laboratory_python else _obter_python_extrator()
+            python = str(settings.laboratory_python) if settings.laboratory_python else _lab_python(settings)
             ffmpeg = settings.ffmpeg_path or _obter_caminho_ffmpeg()
             probe_name = "ffprobe.exe" if sys.platform == "win32" else "ffprobe"
             ffprobe = str(Path(ffmpeg).with_name(probe_name)) if Path(ffmpeg).is_file() else shutil.which("ffprobe")

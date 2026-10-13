@@ -8,6 +8,22 @@ configuração e os problemas comuns estão em [`OPERACAO.md`](OPERACAO.md).
 > criação de projeto e abertura de 24 páginas no Edge headless/mudo. Isso não certifica Windows sem pré-requisitos,
 > perfil completo, ferramentas externas, contas ou GitHub privado. O roteiro isolado não inicia serviços de produção.
 
+## 0. Instalação completa em dois cliques (entrega de 13/10)
+
+O clone traz **tudo o que o estúdio usa**: o código do estúdio, a extensão, o **TVideo** e o **vTower** (em
+`ferramentas\`, sem ambientes nem dados pessoais) e as versões travadas de cada ambiente.
+
+1. Baixe o projeto (seção 3).
+2. Dê dois cliques em **`instalar-tudo.bat`**, na raiz da cópia. Ele instala pelo `winget` só o que faltar (Git,
+   Python 3.13 e 3.11, Node.js LTS, FFmpeg Gyan), cria os ambientes do TVideo e do vTower com as versões travadas,
+   baixa o modelo Whisper `base`, instala o motor de voz local (Chatterbox e vozes do Edge; com placa NVIDIA, torch
+   com CUDA), prepara o estúdio e abre a página de extensões. Precisa de internet e de uns 8 GB livres.
+3. Rodar de novo só completa o que faltou. Opções: `-SemVozLocal`, `-SemModelo`, `-SemExtensao`, `-SemWinget`.
+4. Abra com `scripts\iniciar.cmd`; em **Ajustes › Ferramentas locais**, *Verificar as ferramentas* deve mostrar
+   TVideo, vTower e FFmpeg prontos. A extensão é um clique seu: siga `extensao\LEIA-ME.md`.
+
+As seções abaixo descrevem as mesmas camadas, para instalar à mão ou entender uma falha.
+
 Os nomes internos continuam `alterlife` (pasta `alterlife-studio`, arquivo `alterlife.toml`, extensão "AlterLife
 Flow"); o produto é o **Dramatika Studio**.
 
@@ -31,8 +47,9 @@ quiser, o MCP (seção 5). Assim, se algo falhar, fica claro em qual camada.
 | Edge ou Chrome | sim | 116 ou mais novo; a extensão foi testada no Edge | já instalado |
 | Git para Windows, com o Git Credential Manager | para baixar e atualizar pelo `baixar-ou-atualizar.bat` | — | [git-scm.com](https://git-scm.com/download/win) ou `winget install --id Git.Git -e` |
 | FFmpeg (com o `ffprobe` na mesma pasta) | perfil completo | uma versão com os codificadores `libx264`, `aac`, `libvpx-vp9` e `libopus` | builds para Windows listados em [ffmpeg.org/download](https://ffmpeg.org/download.html) ou `winget install Gyan.FFmpeg` |
-| TVideo | perfil completo (transcrição) | código fornecido separadamente pelo dono; não vem neste clone | seção 5.2 |
-| vTower | perfil completo (importar por link) | código fornecido separadamente pelo dono; não vem neste clone | seção 5.3 |
+| TVideo | perfil completo (transcrição) | vem no clone, em `ferramentas\tvideo` (Python 3.13) | seção 5.2 |
+| vTower | perfil completo (importar por link) | vem no clone, em `ferramentas\vtower` (Python 3.13) | seção 5.3 |
+| Motor de voz local | vozes do Edge e Chatterbox na página Vozes | Python **3.11**; instalado pelo `instalar-tudo.bat` | `scripts\vozes\instalar-motor-voz.ps1` |
 | Extensão AlterLife Flow | perfil completo (fila de imagens no Flow) | a pasta `extensao\alterlife-flow` desta mesma cópia | seção 5.4 |
 | Cliente MCP (ex.: Claude Code) | opcional | — | instalação e conta **suas** (seção 5.5) |
 | CapCut | opcional (montagem final à mão) | — | instalação sua |
@@ -224,12 +241,14 @@ código-fonte correspondente. Instalando da fonte oficial, essa obrigação fica
 
 ### 5.2 TVideo (transcrição)
 
-O TVideo é de Coletex e **não está neste clone**. A entrega completa precisa fornecer separadamente uma
-cópia limpa do código, sem ambiente virtual, caches, configurações pessoais ou modelos.
+O TVideo é de Coletex e **vem neste clone**, em `ferramentas\tvideo` (só o código; sem ambiente, dados nem
+modelos). O estúdio procura primeiro uma pasta `Tvideo` na Área de Trabalho (instalações antigas) e depois a do
+clone; `[ferramentas] tvideo` no `alterlife.toml` fixa outra.
 
-1. Coloque a pasta com o nome `Tvideo` na sua Área de Trabalho (o estúdio procura lá sozinho) ou em outro lugar,
-   informando `[ferramentas] tvideo` no `alterlife.toml`.
-2. Dentro dela, num terminal: `py -3.14 -m venv .venv` e depois `.venv\Scripts\python -m pip install -e .`.
+1. O `instalar-tudo.bat` já faz os passos 2 e 4.
+2. À mão, dentro de `ferramentas\tvideo`: `py -3.13 -m venv .venv`, depois
+   `.venv\Scripts\python -m pip install -r requisitos-travados.txt` e
+   `.venv\Scripts\python -m pip install --no-deps -e .`.
 3. O README do TVideo lista também o **Ollama** como pré-requisito. Ainda não foi verificado se a transcrição usada
    pelo estúdio depende dele; instale-o se o diagnóstico ou a transcrição pedirem.
 4. O modelo Whisper é obtido **pelo próprio TVideo**, conforme a configuração dele (o perfil básico usa o `base`,
@@ -240,12 +259,13 @@ cópia limpa do código, sem ambiente virtual, caches, configurações pessoais 
 
 ### 5.3 vTower (importar por link público)
 
-O vTower é de Coletex e **não está neste clone**. A entrega completa precisa fornecer separadamente uma
-cópia limpa do código, sem ambiente virtual, banco, arquivos baixados ou cookies.
+O vTower é de Coletex e **vem neste clone**, em `ferramentas\vtower` (os arquivos versionados dele; sem
+ambiente, banco, arquivos baixados, cookies nem as anotações de acesso). A busca segue a mesma ordem do TVideo.
 
-1. Coloque a pasta com o nome `vtower` na sua Área de Trabalho ou informe `[ferramentas] vtower`.
-2. Dentro dela: `py -3.14 -m venv .venv` e `.venv\Scripts\python -m pip install -e .` (instala o `yt-dlp` e as
-   demais dependências declaradas no `pyproject.toml` dele).
+1. O `instalar-tudo.bat` já faz o passo 2.
+2. À mão, dentro de `ferramentas\vtower`: `py -3.13 -m venv .venv`, depois
+   `.venv\Scripts\python -m pip install -r requisitos-travados.txt` e
+   `.venv\Scripts\python -m pip install --no-deps -e .`. O `yt-dlp` usa o Node.js já instalado para o YouTube.
 3. Em **Ambiente › Ferramentas locais**, confira a função `vtower.downloader.baixar` com `cookiefile`.
 4. O estúdio **sempre** passa um arquivo de cookies vazio e nunca usa a sessão de nenhum site. Se a plataforma pedir
    login, a tarefa para e explica. Use só links que você tem direito de baixar.
@@ -281,10 +301,11 @@ As inspeções da tela do Flow mandadas pela extensão ficam em `data\alterlife\
 
 | Item | Por quê | Como obter |
 |---|---|---|
-| Python, Node.js, Git, FFmpeg | programas de terceiros, instalados da fonte oficial; ambientes copiados de outra máquina levam caminhos e versões dela | seção 2 |
-| `backend\.venv`, `frontend\node_modules`, `frontend\dist` | gerados na sua máquina a partir dos arquivos travados | `scripts\iniciar.cmd` |
-| Modelos Whisper | grandes (75 MB a 2,9 GB) e obtidos pelo TVideo | seção 5.2 |
-| Ambientes, caches, cookies e bancos do TVideo e do vTower | pessoais de quem já os usava | seções 5.2 e 5.3 |
+| Python, Node.js, Git, FFmpeg | programas de terceiros, instalados da fonte oficial pelo `instalar-tudo.bat` (winget); ambientes copiados de outra máquina levam caminhos e versões dela | seção 0 |
+| `backend\.venv`, `frontend\node_modules`, `frontend\dist` e os `.venv` de `ferramentas\` | gerados na sua máquina a partir dos arquivos travados | `instalar-tudo.bat` |
+| Modelo Whisper e pesos do Chatterbox | grandes; baixados do Hugging Face na instalação (`base`) ou na primeira voz (Chatterbox) | seção 0 |
+| Caches, cookies, bancos e anotações de acesso do TVideo e do vTower | pessoais de quem já os usava | ficam fora |
+| Vozes do ELTON-VOICE e o conjunto Fenaky | mídia de terceiros na máquina de Coletex; opcionais | Vozes › importar; `[importacao] fenaky` |
 | Banco, projetos, backups e `alterlife.toml` de outra pessoa | dados pessoais | começam vazios |
 | Contas e sessões (GitHub, Google Flow, agentes) | cada pessoa entra com a própria | login próprio |
 

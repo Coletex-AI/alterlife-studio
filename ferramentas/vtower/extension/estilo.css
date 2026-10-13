@@ -1,0 +1,119 @@
+:root {
+    --ground: #14161d;
+    --surface: #1b1e27;
+    --line: #2a2f3c;
+    --paper: #e8e3d9;
+    --muted: #8a8f9e;
+    --aqui: #d9a05b;
+    --falha: #c96a5c;
+    --la: #6fa8b8;
+}
+
+body {
+    width: 320px;
+    margin: 0;
+    padding: 16px;
+    background: var(--ground);
+    color: var(--paper);
+    font: 13px/1.45 ui-sans-serif, system-ui, sans-serif;
+}
+
+body.opcoes {
+    width: 420px;
+}
+
+h1 {
+    margin: 0 0 12px;
+    font-size: 11px;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: var(--muted);
+}
+
+.curso {
+    margin-bottom: 12px;
+    font-weight: 500;
+}
+
+label {
+    display: block;
+    margin-bottom: 4px;
+    font-size: 11px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--muted);
+}
+
+input {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 7px 9px;
+    margin-bottom: 12px;
+    border: 1px solid var(--line);
+    border-radius: 3px;
+    background: var(--surface);
+    color: var(--paper);
+    font: inherit;
+}
+
+input:focus {
+    outline: none;
+    border-color: var(--aqui);
+}
+
+button {
+    width: 100%;
+    padding: 9px;
+    border: 1px solid var(--line);
+    border-radius: 3px;
+    background: var(--surface);
+    color: var(--paper);
+    font: inherit;
+    cursor: pointer;
+}
+
+button:hover:not(:disabled) {
+    border-color: var(--aqui);
+}
+
+button:disabled {
+    opacity: 0.5;
+    cursor: default;
+}
+
+button.discreto {
+    margin-top: 8px;
+    padding: 6px;
+    border-color: transparent;
+    background: transparent;
+    color: var(--muted);
+    font-size: 12px;
+}
+
+button.discreto:hover {
+    color: var(--paper);
+    border-color: var(--line);
+}
+
+.aviso {
+    margin-top: 12px;
+    padding: 8px 10px;
+    border-radius: 3px;
+    font-size: 12px;
+}
+
+.aviso[data-tom="ok"] {
+    background: color-mix(in srgb, var(--la) 18%, transparent);
+    color: var(--la);
+}
+
+.aviso[data-tom="erro"] {
+    background: color-mix(in srgb, var(--falha) 18%, transparent);
+    color: var(--falha);
+}
+
+.rodape {
+    margin-top: 12px;
+    font-size: 11px;
+    color: var(--muted);
+}

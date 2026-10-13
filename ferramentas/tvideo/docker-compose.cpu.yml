@@ -1,0 +1,57 @@
+version: '3.8'
+
+services:
+  tvideo-api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: tvideo-api
+    command: uvicorn tvideo.api:app --host 0.0.0.0 --port 8000
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./data:/app/data
+    environment:
+      - TVIDEO_OLLAMA_BASE_URL=http://ollama:11434
+    depends_on:
+      - ollama
+    networks:
+      - tvideo-network
+    restart: unless-stopped
+
+  tvideo-web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: tvideo-web
+    command: streamlit run tvideo/app.py --server.port 8501 --server.address 0.0.0.0
+    ports:
+      - "8501:8501"
+    volumes:
+      - ./data:/app/data
+    environment:
+      - TVIDEO_OLLAMA_BASE_URL=http://ollama:11434
+    depends_on:
+      - ollama
+    networks:
+      - tvideo-network
+    restart: unless-stopped
+
+  ollama:
+    image: ollama/ollama:latest
+    container_name: ollama
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama_data:/root/.ollama
+    networks:
+      - tvideo-network
+    restart: unless-stopped
+
+networks:
+  tvideo-network:
+    driver: bridge
+
+volumes:
+  ollama_data:
+  tvideo_data:

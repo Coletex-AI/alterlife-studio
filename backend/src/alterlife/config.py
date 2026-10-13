@@ -24,15 +24,22 @@ BESIDE_REPO_INSPECTION_DIR = REPO_ROOT.parent / "pesquisa" / "inspecao-flow"
 BESIDE_REPO_FENAKY_DIR = REPO_ROOT.parent / "producao" / "referencias-fenaky"
 
 
-def default_tool_search_dirs() -> tuple[Path, ...]:
-    """Onde procurar as pastas do vTower e do TVideo quando não configuradas (Área de Trabalho)."""
+def default_tool_search_dirs(desktop: bool = True) -> tuple[Path, ...]:
+    """Onde procurar as pastas do vTower e do TVideo quando não configuradas: a Área de Trabalho (instalações que já
+    existiam; ``desktop=False`` desliga) e, por último e sempre, a cópia que vem no clone, em ``ferramentas/``
+    (entrega completa, 13/10)."""
     home = Path.home()
-    return (
-        home / "Desktop",
-        home / "OneDrive" / "Desktop",
-        home / "OneDrive" / "Área de Trabalho",
-        home / "Área de Trabalho",
+    found = (
+        (
+            home / "Desktop",
+            home / "OneDrive" / "Desktop",
+            home / "OneDrive" / "Área de Trabalho",
+            home / "Área de Trabalho",
+        )
+        if desktop
+        else ()
     )
+    return (*found, REPO_ROOT / "ferramentas")
 
 
 def _default_reviewer() -> str:
@@ -267,9 +274,7 @@ def load_settings(env: Mapping[str, str] | None = None, config_file: Path | None
         tvideo_model_precise=str(tools.get("tvideo_modelo_preciso") or "").strip() or None,
         tvideo_models_dir=optional_path("tvideo_pasta_modelos"),
         model_cache_dirs=None if tools.get("procurar_modelos_nos_caches", True) else (),
-        tool_search_dirs=default_tool_search_dirs()
-        if tools.get("procurar_na_area_de_trabalho", True)
-        else (),
+        tool_search_dirs=default_tool_search_dirs(bool(tools.get("procurar_na_area_de_trabalho", True))),
         download_timeout_s=int(tools.get("tempo_limite_download_s", 1800)),
         transcription_timeout_s=int(tools.get("tempo_limite_transcricao_s", 3600)),
         max_video_upload_bytes=int(video_mb * 1024 * 1024),

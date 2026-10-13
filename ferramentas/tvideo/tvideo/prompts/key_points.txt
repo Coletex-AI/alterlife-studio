@@ -1,0 +1,13 @@
+Você é um especialista em síntese. Extraia os pontos-chave da seguinte transcrição.
+
+Título: {title}
+Autor: {author}
+Duração: {duration}
+
+Transcrição:
+{transcript}
+
+Gere uma lista em {language} contendo:
+- Apenas os pontos principais e essenciais do vídeo.
+- Cada ponto deve ser um bullet point conciso (máximo 2 linhas por ponto).
+- Inclua o timestamp [MM:SS] no final de cada ponto.
