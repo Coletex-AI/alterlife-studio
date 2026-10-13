@@ -20,8 +20,12 @@ O clone traz **tudo o que o estúdio usa**: o código do estúdio, a extensão, 
    GitHub que o Git já usa; vai para `referencias\fenaky`), instala o motor de voz local (Chatterbox e vozes do Edge; com placa NVIDIA, torch
    com CUDA), prepara o estúdio e abre a página de extensões. Precisa de internet e de uns 8 GB livres.
 3. Rodar de novo só completa o que faltou. Opções: `-SemVozLocal`, `-SemModelo`, `-SemExtensao`, `-SemWinget`,
-   `-SemGaleria` e `-ComInfluencersFenaky` (baixa também os 100 influencers do Fenaky em
-   `referencias\influencers-fenaky`). Depois, em Influencers › galeria de vídeos de movimento, *Importar conjunto Fenaky*.
+   `-SemGaleria` e `-ComInfluencersFenaky`. Depois, em Influencers › galeria de vídeos de movimento,
+   *Importar conjunto Fenaky*.
+5. **Vídeos de referência e os 100 influencers do Fenaky:** dois cliques em **`baixar-galeria-e-influencers.bat`**
+   (raiz da cópia). Baixa do Release `galeria-fenaky` a galeria (`referencias\fenaky`, se ainda não veio) e os 100
+   influencers (`referencias\influencers-fenaky\influencers`, uma pasta por influencer). À mão: baixe os dois `.zip`
+   em <https://github.com/Coletex-AI/alterlife-studio/releases/tag/galeria-fenaky> e extraia nessas pastas.
 4. Abra com `scripts\iniciar.cmd`; em **Ajustes › Ferramentas locais**, *Verificar as ferramentas* deve mostrar
    TVideo, vTower e FFmpeg prontos. A extensão é um clique seu: siga `extensao\LEIA-ME.md`.
 

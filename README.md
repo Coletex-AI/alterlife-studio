@@ -69,8 +69,8 @@ de links públicos) em [`ferramentas/`](ferramentas/).
    - pelo `winget`: Git, Python 3.13 e 3.11, Node.js LTS e FFmpeg;
    - os ambientes do TVideo e do vTower, nas versões travadas e testadas;
    - o modelo de transcrição Whisper `base`;
-   - a **galeria de referência** do banco de movimentos (126 vídeos-base do Fenaky, ~1,1 GB, do
-     [Release](https://github.com/Coletex-AI/alterlife-studio/releases/tag/galeria-fenaky));
+   - a **galeria de referência** do banco de movimentos (126 vídeos-base do Fenaky, ~1,1 GB; veja
+     [Vídeos de referência e os 100 influencers](#vídeos-de-referência-e-os-100-influencers-do-fenaky));
    - o motor de voz local (com placa NVIDIA, usa a GPU);
    - o próprio estúdio (backend e interface).
 3. **Abrir.** Dois cliques em **`scripts\iniciar.cmd`**. O navegador abre em <http://127.0.0.1:8742>.
@@ -82,6 +82,31 @@ Precisa de internet na instalação e de uns **8 GB livres**. Detalhes, instala�
 
 **Atualizar:** feche o estúdio e dê dois cliques no `baixar-ou-atualizar.bat` de dentro da pasta. Ele só avança
 (fast-forward), preserva os seus dados e o `alterlife.toml`, e depois o `scripts\iniciar.cmd` recompila o que mudou.
+
+## Vídeos de referência e os 100 influencers do Fenaky
+
+Os vídeos são grandes demais para o Git, então ficam no
+[**Release `galeria-fenaky`**](https://github.com/Coletex-AI/alterlife-studio/releases/tag/galeria-fenaky) deste
+repositório:
+
+| Pacote | O que tem | Vai para |
+|---|---|---|
+| `galeria-fenaky.zip` (1,05 GB) | **Galeria de referência**: 126 vídeos-base com as receitas (originais em alta, cópias leves, capas) | `referencias\fenaky` |
+| `influencers-fenaky.zip` (243 MB) | **Os 100 influencers do Fenaky**: retrato, folha e metadados de cada um | `referencias\influencers-fenaky` |
+
+**Para baixar os dois (dois cliques):**
+
+1. Na pasta do projeto, dê dois cliques em **`baixar-galeria-e-influencers.bat`**.
+2. Ele usa o mesmo login do GitHub com que você baixou o projeto, confere cada arquivo e extrai nas pastas acima.
+   O que já estiver baixado não baixa de novo.
+3. No estúdio, abra **Influencers → Galeria de vídeos de movimento → Importar conjunto Fenaky**. Os 126 vídeos
+   entram no banco de movimentos, prontos para "Usar no Novo vídeo".
+4. Os 100 influencers ficam em `referencias\influencers-fenaky\influencers` (uma pasta por influencer), para
+   consultar e usar como referência ao criar os seus.
+
+O `instalar-tudo.bat` já baixa a galeria sozinho; os influencers vêm pelo `baixar-galeria-e-influencers.bat`.
+**À mão:** abra o [Release](https://github.com/Coletex-AI/alterlife-studio/releases/tag/galeria-fenaky), baixe os
+dois `.zip` e extraia cada um na pasta indicada na tabela.
 
 ## O que vem junto e o que fica com você
 
@@ -119,6 +144,7 @@ conferida contra chaves, tokens e senhas no histórico.
 
 ```text
 instalar-tudo.bat        instala tudo num Windows novo (dois cliques)
+baixar-galeria-e-influencers.bat  baixa os vídeos de referência e os 100 influencers do Fenaky (dois cliques)
 baixar-ou-atualizar.bat  baixa (primeira vez) ou atualiza a cópia (dois cliques)
 backend/                 API FastAPI, domínio, SQLite, mídia, agentes e MCP (Python)
 frontend/                interface React + TypeScript + Vite; tests/ (Vitest), e2e/ (Playwright)
@@ -128,6 +154,7 @@ scripts/                 iniciar.cmd, start.ps1, instalar-tudo.ps1, ligar-tudo.p
 docs/                    instalação, operação, MCP, status, planejamento e design
 pacote/                  briefing, especificação e piloto originais (somente leitura)
 data/alterlife/          seus dados locais (criado na primeira execução, fora do Git)
+referencias/             galeria e influencers do Fenaky baixados do Release (fora do Git)
 ```
 
 Os nomes internos continuam `alterlife` (pasta `alterlife-studio`, pacote `alterlife`, `alterlife.toml`, extensão
