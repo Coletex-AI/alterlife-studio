@@ -8,7 +8,7 @@ import { Button, Callout, Section, cx } from "../../components/ui";
 import { useResource } from "../../lib/useResource";
 import { NavLink, paths, useNavigation } from "../../navigation";
 import { MotionImport } from "./MotionBank";
-import { MotionGallery } from "./MotionGallery";
+import { FenakyImport, MotionGallery } from "./MotionGallery";
 import { VideoList, useVideoUpdates } from "./RequestedVideos";
 import { LibraryImage } from "./shared";
 
@@ -103,7 +103,11 @@ export function InfluencersHome() {
     actions={home && view.motions.length > 0 ? <Button size="sm" icon={Upload} onClick={() => setUploading((v) => !v)} aria-expanded={uploading}>Subir um vídeo</Button> : undefined}
   >
     {uploading && home && view.motions.length > 0 && <MotionImport projectId={home} onImported={async () => { setUploading(false); await hub.reload(); }} />}
-    {view.motions.length === 0 && <p className="video-list__empty">Nenhum vídeo de movimento ainda. Use “Subir um vídeo” no topo.</p>}
+    {view.motions.length === 0 && <>
+      {/* Instalação nova (13/10): a galeria de referência vem pelo instalar-tudo.bat; daqui ela entra no banco. */}
+      <p className="video-list__empty">Nenhum vídeo de movimento ainda. Comece pela galeria de referência (126 vídeos do Fenaky) ou suba um vídeo seu.</p>
+      <FenakyImport projectId={home ?? null} has={0} onImported={hub.reload} />
+    </>}
     {view.motions.length > 0 && (
       <div data-testid="hub-motions">
         {view.projects.filter(p => view.motions.some(m => m.project_id === p.id)).map(p => <div key={p.id}>

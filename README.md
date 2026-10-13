@@ -69,6 +69,8 @@ de links públicos) em [`ferramentas/`](ferramentas/).
    - pelo `winget`: Git, Python 3.13 e 3.11, Node.js LTS e FFmpeg;
    - os ambientes do TVideo e do vTower, nas versões travadas e testadas;
    - o modelo de transcrição Whisper `base`;
+   - a **galeria de referência** do banco de movimentos (126 vídeos-base do Fenaky, ~1,1 GB, do
+     [Release](https://github.com/Coletex-AI/alterlife-studio/releases/tag/galeria-fenaky));
    - o motor de voz local (com placa NVIDIA, usa a GPU);
    - o próprio estúdio (backend e interface).
 3. **Abrir.** Dois cliques em **`scripts\iniciar.cmd`**. O navegador abre em <http://127.0.0.1:8742>.
@@ -89,6 +91,7 @@ Precisa de internet na instalação e de uns **8 GB livres**. Detalhes, instala�
 | TVideo e vTower (só o código) com as versões travadas | Ambientes Python (`.venv`), modelos e caches, gerados na instalação |
 | Exemplo de configuração (`alterlife.example.toml`) | A sua configuração (`alterlife.toml`), chaves e segredos |
 | Piloto de exemplo (`pacote/piloto`) | Contas e sessões (Google Flow, Gemini, TikTok, agentes) |
+| No [Release `galeria-fenaky`](https://github.com/Coletex-AI/alterlife-studio/releases/tag/galeria-fenaky): a galeria de referência e os 100 influencers do Fenaky | Os seus vídeos gerados, personagens, influencers e projetos |
 
 Nada pessoal é versionado: o `.gitignore` deixa de fora dados, bancos, segredos e ambientes, e a entrega foi
 conferida contra chaves, tokens e senhas no histórico.

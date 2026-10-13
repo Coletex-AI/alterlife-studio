@@ -196,7 +196,7 @@ if (-not $SemGaleria) {
     } else {
         New-Item -ItemType Directory -Force -Path (Split-Path -Parent $galeria) | Out-Null
         Baixar-DoRelease 'galeria-fenaky' 'galeria-fenaky.zip' $galeria
-        Write-Host '    Pronta. No estúdio: Influencers > banco de movimentos > "Importar o conjunto Fenaky".'
+        Write-Host '    Pronta. No estúdio: Influencers > galeria de vídeos de movimento > "Importar conjunto Fenaky".'
     }
     if ($ComInfluencersFenaky) {
         $influencers = Join-Path $Raiz 'referencias\influencers-fenaky'

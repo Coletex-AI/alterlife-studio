@@ -16,9 +16,12 @@ O clone traz **tudo o que o estúdio usa**: o código do estúdio, a extensão, 
 1. Baixe o projeto (seção 3).
 2. Dê dois cliques em **`instalar-tudo.bat`**, na raiz da cópia. Ele instala pelo `winget` só o que faltar (Git,
    Python 3.13 e 3.11, Node.js LTS, FFmpeg Gyan), cria os ambientes do TVideo e do vTower com as versões travadas,
-   baixa o modelo Whisper `base`, instala o motor de voz local (Chatterbox e vozes do Edge; com placa NVIDIA, torch
+   baixa o modelo Whisper `base` e a galeria de referência (Release `galeria-fenaky`, ~1,1 GB, com o login do
+   GitHub que o Git já usa; vai para `referencias\fenaky`), instala o motor de voz local (Chatterbox e vozes do Edge; com placa NVIDIA, torch
    com CUDA), prepara o estúdio e abre a página de extensões. Precisa de internet e de uns 8 GB livres.
-3. Rodar de novo só completa o que faltou. Opções: `-SemVozLocal`, `-SemModelo`, `-SemExtensao`, `-SemWinget`.
+3. Rodar de novo só completa o que faltou. Opções: `-SemVozLocal`, `-SemModelo`, `-SemExtensao`, `-SemWinget`,
+   `-SemGaleria` e `-ComInfluencersFenaky` (baixa também os 100 influencers do Fenaky em
+   `referencias\influencers-fenaky`). Depois, em Influencers › galeria de vídeos de movimento, *Importar conjunto Fenaky*.
 4. Abra com `scripts\iniciar.cmd`; em **Ajustes › Ferramentas locais**, *Verificar as ferramentas* deve mostrar
    TVideo, vTower e FFmpeg prontos. A extensão é um clique seu: siga `extensao\LEIA-ME.md`.
 

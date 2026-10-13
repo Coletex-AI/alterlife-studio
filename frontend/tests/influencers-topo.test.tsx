@@ -587,3 +587,19 @@ describe("T65: triagem corporal antes do gasto", () => {
     expect(screen.getByTestId("review-approve-video")).toBeEnabled();
   });
 });
+
+describe("galeria de referência numa instalação nova (13/10)", () => {
+  it("Influencers vazio oferece importar o conjunto Fenaky e cria o projeto Influencers quando não há nenhum", async () => {
+    const empty = hubOf({ influencers: [], motions: [], projects: [], home_project_id: null });
+    vi.spyOn(api, "influencerHub").mockResolvedValueOnce(empty).mockResolvedValue(hubOf({ influencers: [] }));
+    const created = vi.spyOn(api, "createProject").mockResolvedValue({ id: P } as Awaited<ReturnType<typeof api.createProject>>);
+    const imported = vi.spyOn(api, "importFenakyMotions").mockResolvedValue({
+      folder: "referencias/fenaky", total: 126, imported: 113, linked: 13, already: 0, failed: [], playback: [], upgraded: [],
+    } as Awaited<ReturnType<typeof api.importFenakyMotions>>);
+    renderApp(<InfluencersHome />);
+    await userEvent.setup().click(await screen.findByRole("button", { name: "Importar conjunto Fenaky" }));
+    await waitFor(() => expect(imported).toHaveBeenCalledWith(P));
+    expect(created).toHaveBeenCalledWith({ name: "Influencers", language: "pt-BR", aspect_ratio: "9:16" });
+    expect(await screen.findByTestId("hub-motions")).toBeInTheDocument();  // a galeria aparece com o que entrou
+  });
+});
